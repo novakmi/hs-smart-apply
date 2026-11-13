@@ -794,6 +794,32 @@ def test_container_declaration_wraps_pane_commands() -> None:
     assert "container" not in workspace
 
 
+def test_container_null_disables_inherited_container_for_one_pane() -> None:
+    layout = {
+        "container": "docker@parent",
+        "panes": [
+            {"commands": ["run in container"]},
+            {"container": None, "commands": ["run on host"]},
+        ],
+    }
+
+    panes = process_node(layout, {}, {})["panes"]
+
+    assert panes[0]["command"].startswith("docker exec -it parent bash -c ")
+    assert panes[1]["command"] == "run on host"
+
+
+def test_container_null_on_tab_disables_workspace_container() -> None:
+    layout = {
+        "container": "docker@parent",
+        "tabs": [{"container": None, "panes": [{"commands": ["host command"]}]}],
+    }
+
+    pane = process_node(layout, {}, {})["tabs"][0]["panes"][0]
+
+    assert pane["command"] == "host command"
+
+
 @pytest.mark.parametrize(
     ("ctype", "prefix"),
     [

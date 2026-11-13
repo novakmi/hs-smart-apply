@@ -114,7 +114,8 @@ container too.
 Layout nodes may also declare `container:` to run their commands inside a
 container. Allowed types are `lxc`, `docker`, and `podman`; the declaration
 inherits to child panes like an `env:` block, with the nearest declaration
-winning. After the pane's commands finish, an interactive shell keeps running
+winning. Set `container: null` on a workspace, tab, or pane to opt out of an
+inherited container and run that subtree on the host. After the pane's commands finish, an interactive shell keeps running
 inside the container. Use `container: docker@name` or a
 `container: {type: ..., name: ..., user: ..., workdir: ...}` mapping to
 address a specific instance; without an explicit name, the nearest `name` or

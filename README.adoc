@@ -199,7 +199,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `commands:` | list of strings or `{commands: string}` mappings | `[]` | Setup commands run in every descendant pane before `clear`.
 | `clear:` | boolean | `false` | Clear each descendant pane after setup; inherited and overridable below.
 | `commands_after_clear:` | list of strings | `[]` | Commands run after the optional clear; inherited and accumulated below, and still run when `clear: false`.
-| `container:` | string or mapping | unset | Container execution inherited by descendants. See Container fields below.
+| `container:` | string, mapping, or `null` | unset | Container execution inherited by descendants. Set to `null` to run descendants on the host. See Container fields below.
 | `workspace-action:` | `add`, `keep`, `delete`, or `replace` | `add` | Default operation for every workspace; a workspace-level value overrides it. An explicit CLI `--workspace-action` overrides YAML values.
 |===
 
@@ -213,7 +213,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `root:` | string/path | Herdr default | Workspace root directory.
 | `tabs:` | list of mappings | `[]` | Tab definitions.
 | `workspace-action:` | `add`, `keep`, `delete`, or `replace` | top-level value, otherwise `add` | Operation for this workspace; overrides the top-level value.
-| `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this workspace and its descendants. `commands_after_clear:` still runs when clearing is disabled.
+| `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this workspace and its descendants. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
 |===
 
 === Tab
@@ -225,7 +225,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `label:` | string | Herdr default | Tab label; also used as a fallback container name.
 | `cwd:` | string/path | Herdr default | Tab working directory.
 | `panes:` | list of mappings | `[]` | Pane definitions.
-| `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this tab and its panes. `commands_after_clear:` still runs when clearing is disabled.
+| `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this tab and its panes. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
 |===
 
 === Pane
@@ -238,13 +238,14 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `ratio:` | number | Herdr default | Requested size ratio for the split.
 | `command:` | string | unset | Native Herdr command. Use `commands:` for commands that should combine with inherited setup.
 | `focus:` | boolean | `false` | Whether Herdr should focus this pane.
-| `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Pane-level values. `clear: false` disables inherited clearing for this pane, but does not disable `commands_after_clear:`.
+| `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Pane-level values. `container: null` disables an inherited container. `clear: false` disables inherited clearing for this pane, but does not disable `commands_after_clear:`.
 |===
 
 === Container fields
 
-`container:` accepts either a compact string or a mapping. Container settings
-inherit as a whole; a child declaration replaces the parent declaration.
+`container:` accepts a compact string or a mapping; use `null` to disable an
+inherited container. Container settings inherit as a whole; a child declaration
+replaces the parent declaration.
 
 [cols="1,1,1,3",options="header"]
 |===

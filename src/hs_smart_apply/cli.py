@@ -325,7 +325,10 @@ def process_node(
     if not isinstance(clear, bool):
         raise ValueError(f"clear must be a boolean at {where}")
     raw_container = node.get("container")
-    container = _parse_container(raw_container, scope, where) if raw_container is not None else parent_container
+    if "container" in node:
+        container = _parse_container(raw_container, scope, where) if raw_container is not None else None
+    else:
+        container = parent_container
     if isinstance(raw_env, dict):
         # Herdr workspace env is not inherited by every split pane. Bubble
         # exports with the pane command so each shell, including container
