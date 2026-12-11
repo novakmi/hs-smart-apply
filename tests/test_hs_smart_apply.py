@@ -436,6 +436,38 @@ def test_commands_after_clear_runs_after_clear_in_container() -> None:
     assert pane["command"] == f"lxc exec db -- bash -c {shlex.quote(script)}"
 
 
+@pytest.mark.parametrize("container", [None, "lxc@demo"])
+def test_wait_for_remains_metadata_with_inherited_commands(container) -> None:
+    layout = {
+        "env": {"MODE": "test"},
+        "commands": ["echo setup"],
+        "container": container,
+        "workspaces": [
+            {
+                "name": "demo",
+                "tabs": [
+                    {
+                        "panes": [
+                            {
+                                "commands": ["echo ready"],
+                                "wait_for": {"match": "ready", "timeout_ms": 5000},
+                            }
+                        ]
+                    }
+                ],
+            }
+        ],
+    }
+
+    pane = process_node(layout, {}, {})["workspaces"][0]["tabs"][0]["panes"][0]
+
+    assert pane["wait_for"] == {"match": "ready", "timeout_ms": 5000}
+    assert "echo setup" in pane["command"]
+    assert "echo ready" in pane["command"]
+    if container:
+        assert pane["command"].startswith("lxc exec demo --")
+
+
 def test_non_list_commands_are_ignored() -> None:
     result = process_node({"commands": "echo ignored", "panes": [{"root": "/tmp"}]}, {}, {})
 

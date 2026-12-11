@@ -209,8 +209,9 @@ Other fields pass through to Herdr-spreader for validation and application.
 |===
 | Element | Type | Default | Purpose
 
-| `name:` | string | Herdr default | Workspace name; also used as a fallback container name.
-| `root:` | string/path | Herdr default | Workspace root directory.
+| `name:` | string | required | Workspace name; also used as a fallback container name.
+| `root:` | string/path | current directory | Workspace root directory.
+| `focus:` | boolean | `false` | Focus this workspace when created.
 | `tabs:` | list of mappings | `[]` | Tab definitions.
 | `workspace-action:` | `add`, `keep`, `delete`, or `replace` | top-level value, otherwise `add` | Operation for this workspace; overrides the top-level value.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this workspace and its descendants. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
@@ -223,7 +224,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | Element | Type | Default | Purpose
 
 | `label:` | string | Herdr default | Tab label; also used as a fallback container name.
-| `cwd:` | string/path | Herdr default | Tab working directory.
+| `cwd:` | string/path | workspace root | Tab working directory, relative to the workspace root unless absolute or starting with `~`.
 | `panes:` | list of mappings | `[]` | Pane definitions.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this tab and its panes. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
 |===
@@ -234,10 +235,14 @@ Other fields pass through to Herdr-spreader for validation and application.
 |===
 | Element | Type | Default | Purpose
 
-| `split:` | string | Herdr default | Split direction for this pane, such as `right` or `down`.
-| `ratio:` | number | Herdr default | Requested size ratio for the split.
-| `command:` | string | unset | Native Herdr command. Use `commands:` for commands that should combine with inherited setup.
-| `focus:` | boolean | `false` | Whether Herdr should focus this pane.
+| `id:` | string | unset | Non-empty name unique within the tab, used by later `from:` references.
+| `from:` | string | previous pane | Split from an earlier pane with this `id:`; unavailable on the first pane.
+| `cwd:` | string/path | tab working directory | Working directory relative to the tab directory, unless absolute.
+| `split:` | `right` or `down` | `right` | Split direction; ignored on the first pane.
+| `ratio:` | number | Herdr default | Fraction retained by the source pane on the top or left.
+| `command:` | string | unset | Native pane command. Generated setup, `clear`, or container commands replace this field; use `commands:` to combine them.
+| `wait_for:` | mapping | unset | Wait for pane output after its command starts. Contains required `match:` (string) and optional `timeout_ms:` (integer).
+| `focus:` | boolean | `false` | Focus this pane when it is created; the last creation marked for focus determines the final focus.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Pane-level values. `container: null` disables an inherited container. `clear: false` disables inherited clearing for this pane, but does not disable `commands_after_clear:`.
 |===
 

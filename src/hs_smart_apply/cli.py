@@ -353,6 +353,10 @@ def process_node(
     for key, value in node.items():
         if key in ("commands", "commands_after_clear", "locals", "container", "env", "clear", "workspace-action"):
             continue
+        if key == "wait_for" and isinstance(value, dict):
+            env_scope = _resolve_environment(env, process_environment, where)
+            result[key] = {k: expand_str(v, {**env_scope, **locals_}) for k, v in value.items()}
+            continue
         result[key] = process_node(
             value,
             env,
