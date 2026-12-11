@@ -468,6 +468,53 @@ def test_wait_for_remains_metadata_with_inherited_commands(container) -> None:
         assert pane["command"].startswith("lxc exec demo --")
 
 
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("1", [("one", None, None)]),
+        ("1|1", [("one", None, None), ("two", "hs_layout_1", "right")]),
+        (
+            "(1-1)|(1-1)",
+            [
+                ("one", None, None),
+                ("three", "hs_layout_1", "right"),
+                ("two", "hs_layout_1", "down"),
+                ("four", "hs_layout_3", "down"),
+            ],
+        ),
+        (
+            "(1|1)-(1|1)",
+            [
+                ("one", None, None),
+                ("three", "hs_layout_1", "down"),
+                ("two", "hs_layout_1", "right"),
+                ("four", "hs_layout_3", "right"),
+            ],
+        ),
+    ],
+)
+def test_tab_layout_creates_branching_splits(expression, expected) -> None:
+    count = expression.count("1")
+    panes = [{"commands": [f"echo {name}"]} for name in ("one", "two", "three", "four")[:count]]
+    result = process_node({"tabs": [{"layout": expression, "panes": panes}]}, {}, {})
+    tab = result["tabs"][0]
+    assert "layout" not in tab
+    assert [(p["command"].removeprefix("echo "), p.get("from"), p.get("split")) for p in tab["panes"]] == expected
+
+
+@pytest.mark.parametrize("expression", ["", "1x1", "1|", "(1-1", "1||1", "2"])
+def test_invalid_layout_reports_error(expression) -> None:
+    with pytest.raises(ValueError, match="layout"):
+        process_node({"tabs": [{"layout": expression, "panes": [{}]}]}, {}, {})
+
+
+def test_layout_rejects_wrong_count_and_conflicting_split() -> None:
+    with pytest.raises(ValueError, match="exactly 2"):
+        process_node({"tabs": [{"layout": "1|1", "panes": [{}]}]}, {}, {})
+    with pytest.raises(ValueError, match="cannot be combined"):
+        process_node({"tabs": [{"layout": "1|1", "panes": [{}, {"split": "down"}]}]}, {}, {})
+
+
 def test_non_list_commands_are_ignored() -> None:
     result = process_node({"commands": "echo ignored", "panes": [{"root": "/tmp"}]}, {}, {})
 

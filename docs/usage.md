@@ -140,3 +140,8 @@ Preview the second layout with:
 ```sh
 hs-smart-apply --print examples/02-scoped-variables.yaml
 ```
+
+Tabs may specify `layout: "(1-1)|(1-1)"` and four pane mappings: `1` denotes
+a pane, `|` separates left and right groups, `-` separates top and bottom
+groups, and parentheses group splits. Pane mappings follow expression order.
+See the README YAML reference for details and compatibility requirements.

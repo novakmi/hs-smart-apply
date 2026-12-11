@@ -266,6 +266,92 @@ def _container_command(
     return f"{base} bash -c {shlex.quote(script)}"
 
 
+def _expand_pane_layout(expression: Any, panes: Any, where: str) -> list[dict[str, Any]]:
+    """Parse a binary split tree and produce herdr-spreader pane definitions."""
+    if not isinstance(expression, str) or not expression.strip():
+        raise ValueError(f"layout must be a nonempty string at {where}")
+    if len(expression) > 1000:
+        raise ValueError(f"layout is too long at {where}")
+    tokens = [char for char in expression if not char.isspace()]
+    pos = 0
+    leaves = 0
+
+    def parse(depth: int = 0) -> Any:
+        nonlocal pos, leaves
+        if depth > 100:
+            raise ValueError(f"layout nesting too deep at {where}")
+
+        def atom() -> Any:
+            nonlocal pos, leaves
+            if pos < len(tokens) and tokens[pos] == "1":
+                pos += 1
+                index = leaves
+                leaves += 1
+                return index
+            if pos < len(tokens) and tokens[pos] == "(":
+                pos += 1
+                result = parse(depth + 1)
+                if pos >= len(tokens) or tokens[pos] != ")":
+                    raise ValueError(f"missing closing parenthesis in layout at {where}")
+                pos += 1
+                return result
+            raise ValueError(f"expected 1 or ( in layout at {where}")
+
+        result = atom()
+        while pos < len(tokens) and tokens[pos] in ("|", "-"):
+            op = tokens[pos]
+            pos += 1
+            result = (op, result, atom())
+        return result
+
+    tree = parse()
+    if pos != len(tokens):
+        raise ValueError(f"unexpected character in layout at {where}")
+    if not isinstance(panes, list) or len(panes) != leaves or any(not isinstance(p, dict) for p in panes):
+        raise ValueError(f"layout specifies {leaves} panes; panes must contain exactly {leaves} mappings at {where}")
+    if any(any(k in pane for k in ("split", "from", "ratio")) for pane in panes):
+        raise ValueError(f"layout cannot be combined with pane split, from, or ratio at {where}")
+    used = {pane.get("id") for pane in panes if isinstance(pane.get("id"), str)}
+    ids = []
+    for i, pane in enumerate(panes):
+        pane_id = pane.get("id")
+        if pane_id is None:
+            pane_id = f"hs_layout_{i + 1}"
+            while pane_id in used:
+                pane_id += "_"
+        if not isinstance(pane_id, str) or not pane_id:
+            raise ValueError(f"pane id must be a nonempty string at {where}")
+        ids.append(pane_id)
+        used.add(pane_id)
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"duplicate pane id at {where}")
+
+    def first(node: Any) -> int:
+        return node if isinstance(node, int) else first(node[1])
+
+    output = [{**panes[0], "id": ids[0]}]
+
+    def emit(node: Any) -> None:
+        if isinstance(node, int):
+            return
+        op, left, right = node
+        source, target = first(left), first(right)
+        output.append(
+            {
+                **panes[target],
+                "id": ids[target],
+                "from": ids[source],
+                "split": "right" if op == "|" else "down",
+                "ratio": 0.5,
+            }
+        )
+        emit(left)
+        emit(right)
+
+    emit(tree)
+    return output
+
+
 def process_node(
     node: Any,
     parent_env: dict[str, Any],
@@ -350,9 +436,25 @@ def process_node(
     after_clear_commands.extend(_node_after_clear_commands(node, scope))
 
     result: dict[str, Any] = {}
+    pane_layout = node.get("layout")
+    if "layout" in node:
+        if "panes" not in node:
+            raise ValueError(f"layout requires panes at {where}")
+        pane_layout = _expand_pane_layout(pane_layout, node["panes"], where)
     for key, value in node.items():
-        if key in ("commands", "commands_after_clear", "locals", "container", "env", "clear", "workspace-action"):
+        if key in (
+            "commands",
+            "commands_after_clear",
+            "locals",
+            "container",
+            "env",
+            "clear",
+            "workspace-action",
+            "layout",
+        ):
             continue
+        if key == "panes" and "layout" in node:
+            value = pane_layout
         if key == "wait_for" and isinstance(value, dict):
             env_scope = _resolve_environment(env, process_environment, where)
             result[key] = {k: expand_str(v, {**env_scope, **locals_}) for k, v in value.items()}

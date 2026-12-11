@@ -226,6 +226,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `label:` | string | Herdr default | Tab label; also used as a fallback container name.
 | `cwd:` | string/path | workspace root | Tab working directory, relative to the workspace root unless absolute or starting with `~`.
 | `panes:` | list of mappings | `[]` | Pane definitions.
+| `layout:` | string | unset | Split expression using `1`, `\|`, `-`, and parentheses. See Pane layout expressions below.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this tab and its panes. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
 |===
 
@@ -245,6 +246,35 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `focus:` | boolean | `false` | Focus this pane when it is created; the last creation marked for focus determines the final focus.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Pane-level values. `container: null` disables an inherited container. `clear: false` disables inherited clearing for this pane, but does not disable `commands_after_clear:`.
 |===
+
+=== Pane layout expressions
+
+On a tab, `layout:` describes how its panes are arranged. `1` represents one
+pane, `|` places the right group beside the left group, and `-` places the
+second group below the first. Parentheses group splits. Operators associate from
+left to right; use parentheses to make the intended grouping explicit. Each
+split gives half the available space to each group.
+
+[source,yaml]
+----
+workspaces:
+  - name: example
+    tabs:
+      - label: tools
+        layout: "(1-1)|(1-1)"
+        panes:
+          - commands: ["echo top-left"]
+          - commands: ["echo bottom-left"]
+          - commands: ["echo top-right"]
+          - commands: ["echo bottom-right"]
+----
+
+The pane list must contain one mapping for each `1`, in expression order;
+use `{}` for an empty pane. For example, `(1|1)-(1|1)` produces two rows.
+The preprocessor generates pane IDs and `from:`, `split:`, and `ratio:` fields
+for herdr-spreader; it preserves explicit pane IDs. Do not set `from:`,
+`split:`, or `ratio:` on a pane in a tab with `layout:`. Branching layouts
+require herdr-spreader 0.4.0 or a version that supports `id:` and `from:`.
 
 === Container fields
 
