@@ -105,6 +105,7 @@ available on `PATH`.
 [source,shell]
 ----
 hs-smart-apply layout.yaml
+hs-smart-apply --app layout.yaml
 hs-smart-apply --session sysval layout.yaml
 hs-smart-apply --workspace-action keep layout.yaml
 hs-smart-apply --workspace-action replace --workspace api --workspace worker layout.yaml
@@ -112,9 +113,10 @@ hs-smart-apply --workspace-action replace --workspace api --workspace worker lay
 
 * `-h`, `--help`: show help and exit.
 * `--version`: print the installed version and exit.
+* `--app`: apply to an open Herdr desktop app window using `herdr-app` and `hc`. Cannot be combined with `--session`.
 * `--session NAME`: apply to the named Herdr session. If omitted, Herdr uses
   its `HERDR_SESSION` setting or the default session.
-* `--workspace-action {add,keep,delete,replace}`: choose what to do with
+* `--workspace-action {add,keep,delete,replace,rerun}`: choose what to do with
   workspace definitions. The default is `add`; YAML can also set a default
   `workspace-action:` at the top level and override it on individual
   workspaces. An explicitly supplied CLI option overrides YAML actions for all
@@ -175,6 +177,32 @@ PYTHONPATH="$HOME/vol/src/projects/hs-smart-apply/src" \
   python3 -m hs_smart_apply "$HOME/vol/cn/tailf/herdr/sysval.yaml"
 ----
 
+== Experimental workspace command rerun
+
+Use `workspace-action: rerun` in YAML or `--workspace-action rerun` to run
+prepared pane commands in an existing workspace without recreating its layout.
+Both backends require a unique workspace name, unique nonempty tab labels,
+matching tab and pane counts, and identifiable panes. They match panes in the
+order reported by the backend and assume the split layout still matches the
+YAML. Rerun stops if a pane has a foreground program or its shell state cannot
+be determined. It checks all targets before sending commands, then checks each
+again immediately before sending; another process can still start between a
+check and command delivery. Container panes with a foreground container shell
+are treated as busy. `wait_for:` is not supported by app rerun.
+
+== Herdr desktop app backend
+
+Use `--app` to apply a layout to the currently open Herdr desktop app. It
+creates spaces for workspaces, tabs and panes, and sends pane commands using
+`hc`. Workspace actions and `--workspace` selection also apply to app spaces.
+The desktop app does not use Herdr CLI sessions, so `--app` and `--session`
+cannot be combined. `--print` and `--dry-run` still only print expanded YAML.
+
+This initial backend supports equal (0.5) splits. Non-equal split ratios and
+`wait_for:` are rejected before changing spaces. Close and replace operations
+end the terminals in matching spaces. For branching layouts, install an app
+version that supports targeting `pane.split` by pane ID.
+
 == YAML reference
 
 The tables list the fields understood by hs-smart-apply and the common
@@ -200,7 +228,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `clear:` | boolean | `false` | Clear each descendant pane after setup; inherited and overridable below.
 | `commands_after_clear:` | list of strings | `[]` | Commands run after the optional clear; inherited and accumulated below, and still run when `clear: false`.
 | `container:` | string, mapping, or `null` | unset | Container execution inherited by descendants. Set to `null` to run descendants on the host. See Container fields below.
-| `workspace-action:` | `add`, `keep`, `delete`, or `replace` | `add` | Default operation for every workspace; a workspace-level value overrides it. An explicit CLI `--workspace-action` overrides YAML values.
+| `workspace-action:` | `add`, `keep`, `delete`, `replace`, or `rerun` | `add` | Default operation for every workspace; a workspace-level value overrides it. An explicit CLI `--workspace-action` overrides YAML values.
 |===
 
 === Workspace
@@ -213,7 +241,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `root:` | string/path | current directory | Workspace root directory.
 | `focus:` | boolean | `false` | Focus this workspace when created.
 | `tabs:` | list of mappings | `[]` | Tab definitions.
-| `workspace-action:` | `add`, `keep`, `delete`, or `replace` | top-level value, otherwise `add` | Operation for this workspace; overrides the top-level value.
+| `workspace-action:` | `add`, `keep`, `delete`, `replace`, or `rerun` | top-level value, otherwise `add` | Operation for this workspace; overrides the top-level value.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this workspace and its descendants. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
 |===
 

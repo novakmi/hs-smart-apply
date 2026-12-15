@@ -8,7 +8,8 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
-from hs_smart_apply.cli import _workspace_actions, build_parser, expand_str, main, process_node
+from hs_smart_apply.cli import build_parser, main
+from hs_smart_apply.layout import _workspace_actions, expand_str, process_node
 
 
 @pytest.mark.parametrize(
@@ -613,7 +614,7 @@ def test_print_mode_exports_shared_environment_to_workspaces(tmp_path, capsys) -
 def test_dry_run_prints_yaml_without_invoking_apply(tmp_path, capsys, monkeypatch) -> None:
     layout = write_layout(tmp_path, "panes: []\n")
     run = Mock(side_effect=AssertionError("apply must not run in dry-run mode"))
-    monkeypatch.setattr("hs_smart_apply.cli.subprocess.run", run)
+    monkeypatch.setattr("hs_smart_apply.spreader_backend.subprocess.run", run)
 
     assert main(["--dry-run", str(layout)]) == 0
     assert "panes: []" in capsys.readouterr().out
@@ -631,7 +632,7 @@ def test_apply_passes_temporary_yaml_and_returns_child_status(tmp_path, monkeypa
         observed["temp_path"] = Path(command[-1])
         return Mock(returncode=7)
 
-    monkeypatch.setattr("hs_smart_apply.cli.subprocess.run", fake_run)
+    monkeypatch.setattr("hs_smart_apply.spreader_backend.subprocess.run", fake_run)
 
     assert main([str(layout)]) == 7
     assert observed["command"][:3] == ["herdr-spreader", "apply", "--file"]
@@ -648,7 +649,7 @@ def test_apply_passes_selected_session_to_herdr(tmp_path, monkeypatch) -> None:
         observed["env"] = env
         return Mock(returncode=0)
 
-    monkeypatch.setattr("hs_smart_apply.cli.subprocess.run", fake_run)
+    monkeypatch.setattr("hs_smart_apply.spreader_backend.subprocess.run", fake_run)
 
     assert main(["--session", "sysval", str(layout)]) == 0
     assert observed["env"]["HERDR_SOCKET_PATH"].endswith("/herdr/sessions/sysval/herdr.sock")
@@ -705,7 +706,7 @@ def test_keep_applies_only_yaml_workspaces_missing_from_session(tmp_path, monkey
         observed["yaml"] = yaml.safe_load(Path(command[-1]).read_text(encoding="utf-8"))
         return Mock(returncode=0)
 
-    monkeypatch.setattr("hs_smart_apply.cli.subprocess.run", fake_run)
+    monkeypatch.setattr("hs_smart_apply.spreader_backend.subprocess.run", fake_run)
 
     assert main(["--workspace-action", "keep", str(layout)]) == 0
     assert [workspace["name"] for workspace in observed["yaml"]["workspaces"]] == ["new-one", "new-two"]
@@ -723,7 +724,7 @@ def test_keep_does_not_apply_when_all_workspaces_exist(tmp_path, monkeypatch, ca
             stderr="",
         )
 
-    monkeypatch.setattr("hs_smart_apply.cli.subprocess.run", fake_run)
+    monkeypatch.setattr("hs_smart_apply.spreader_backend.subprocess.run", fake_run)
 
     assert main(["--workspace-action", "keep", str(layout)]) == 0
     assert "No workspaces to add" in capsys.readouterr().out
@@ -732,7 +733,7 @@ def test_keep_does_not_apply_when_all_workspaces_exist(tmp_path, monkeypatch, ca
 def test_keep_reports_herdr_snapshot_failure_cleanly(tmp_path, monkeypatch, capsys) -> None:
     layout = write_layout(tmp_path, "workspace-action: keep\nworkspaces:\n  - name: candidate\n")
     monkeypatch.setattr(
-        "hs_smart_apply.cli.subprocess.run",
+        "hs_smart_apply.spreader_backend.subprocess.run",
         Mock(return_value=Mock(returncode=1, stderr="Herdr is not running")),
     )
 
@@ -754,7 +755,9 @@ def test_invalid_yaml_reports_error(tmp_path, capsys) -> None:
 
 def test_apply_reports_missing_executable(tmp_path, monkeypatch, capsys) -> None:
     layout = write_layout(tmp_path, "panes: []\n")
-    monkeypatch.setattr("hs_smart_apply.cli.subprocess.run", Mock(side_effect=FileNotFoundError("not found")))
+    monkeypatch.setattr(
+        "hs_smart_apply.spreader_backend.subprocess.run", Mock(side_effect=FileNotFoundError("not found"))
+    )
 
     assert main([str(layout)]) == 1
     assert "not found" in capsys.readouterr().err

@@ -95,6 +95,17 @@ Ready to contribute? Here's how to set up hs-smart-apply for local development.
 
 6. Submit a pull request through the GitHub website.
 
+## Code organization
+
+- `src/hs_smart_apply/layout.py` contains shared layout preprocessing and
+  workspace selection used by both backends.
+- `src/hs_smart_apply/spreader_backend.py` applies prepared layouts through
+  `herdr-spreader`; `app_backend.py` targets the Herdr desktop app.
+- `src/hs_smart_apply/cli.py` parses CLI arguments and selects the backend.
+
+Layout tests can import `process_node` directly from `hs_smart_apply.layout`;
+backend and CLI tests can mock their respective external commands.
+
 ## Pull Request Guidelines
 
 Before you submit a pull request, check that it meets these guidelines:
