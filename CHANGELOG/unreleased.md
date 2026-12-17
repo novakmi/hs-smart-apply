@@ -14,6 +14,8 @@
 
 ## Fixed
 
+- Expand host environment variables in app-mode paths and container declarations.
+
 - Preserve pane `wait_for:` metadata when inheriting setup commands, including
   for container panes.
 
@@ -21,6 +23,6 @@
 
 - Separate shared YAML preprocessing from the Herdr App and spreader
   backends.
-- Set the development version to `0.2.0.dev1`.
+- Set the development version to `0.2.0.dev2`.
 
 - Updated the YAML reference for current herdr-spreader layout fields.

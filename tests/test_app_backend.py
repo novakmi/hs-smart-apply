@@ -68,3 +68,55 @@ def test_app_session_combination_is_rejected():
     with pytest.raises(SystemExit) as exc:
         main(["--app", "--session", "demo", "example.yaml"])
     assert exc.value.code == 2
+
+
+def test_app_expands_paths_and_container_fields_but_preserves_shell_commands(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", "/host/home")
+    monkeypatch.setenv("APP_CONTAINER", "demo-container")
+    monkeypatch.setenv("APP_USER", "demo-user")
+    captured = {}
+
+    def apply(layout, actions):
+        captured["layout"] = layout
+        return 0
+
+    monkeypatch.setattr(app_backend, "apply", apply)
+    layout = tmp_path / "layout.yaml"
+    layout.write_text(
+        "env:\n  APP_DIR: '$HOME/project'\n"
+        "locals:\n  local_dir: '$HOME/local'\n"
+        "workspaces:\n  - name: demo\n    root: '$local_dir'\n"
+        "    tabs:\n      - cwd: '$APP_DIR'\n        panes:\n"
+        "          - cwd: '${HOME}/pane'\n"
+        "            container:\n              type: docker\n"
+        "              name: '$APP_CONTAINER'\n              user: '$APP_USER'\n"
+        "              workdir: '$APP_DIR'\n"
+        "            commands: ['echo $HOME $local_dir']\n",
+        encoding="utf-8",
+    )
+    assert main(["--app", str(layout)]) == 0
+    workspace = captured["layout"]["workspaces"][0]
+    tab = workspace["tabs"][0]
+    pane = tab["panes"][0]
+    assert workspace["root"] == "/host/home/local"
+    assert tab["cwd"] == "/host/home/project"
+    assert pane["cwd"] == "/host/home/pane"
+    assert "docker exec -it --user demo-user demo-container" in pane["command"]
+    assert "cd /host/home/project" in pane["command"]
+    assert "echo $HOME $HOME/local" in pane["command"]
+    assert 'export APP_DIR="$HOME/project"' in pane["command"]
+
+
+def test_app_expands_compact_container_from_process_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_CONTAINER", "demo-container")
+    captured = {}
+    monkeypatch.setattr(app_backend, "apply", lambda layout, actions: captured.setdefault("layout", layout) and 0)
+    layout = tmp_path / "layout.yaml"
+    layout.write_text(
+        "workspaces:\n  - name: demo\n    container: 'docker@$APP_CONTAINER'\n"
+        "    tabs:\n      - panes: [{}]\n",
+        encoding="utf-8",
+    )
+    assert main(["--app", str(layout)]) == 0
+    command = captured["layout"]["workspaces"][0]["tabs"][0]["panes"][0]["command"]
+    assert command.startswith("docker exec -it demo-container ")

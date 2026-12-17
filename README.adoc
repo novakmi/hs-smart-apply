@@ -195,6 +195,11 @@ are treated as busy. `wait_for:` is not supported by app rerun.
 Use `--app` to apply a layout to the currently open Herdr desktop app. It
 creates spaces for workspaces, tabs and panes, and sends pane commands using
 `hc`. Workspace actions and `--workspace` selection also apply to app spaces.
+In `--app` mode, workspace `root:`, tab and pane `cwd:`, and container
+declarations expand process environment variables and YAML `env:` and `locals:`
+values on the host. Container `workdir:` therefore uses host-side expansion;
+use pane commands for paths that depend on the container shell environment.
+Pane commands and environment exports still expand shell variables at runtime.
 The desktop app does not use Herdr CLI sessions, so `--app` and `--session`
 cannot be combined. `--print` and `--dry-run` still only print expanded YAML.
 

@@ -358,6 +358,8 @@ def process_node(
     parent_clear: bool = False,
     parent_after_clear_commands: list[str] | None = None,
     parent_env_commands: list[str] | None = None,
+    app_mode: bool = False,
+    app_path: bool = False,
 ) -> Any:
     """Expand scopes, wrap container panes, export shared env, and bubble commands to panes."""
     if process_environment is None:
@@ -384,11 +386,17 @@ def process_node(
                     parent_clear=parent_clear,
                     parent_after_clear_commands=after_clear_commands,
                     parent_env_commands=env_commands,
+                    app_mode=app_mode,
+                    app_path=app_path,
                 )
             )
         return processed
     if not isinstance(node, dict):
         env_scope = _resolve_environment(parent_env, process_environment, f"layout{parent_path}")
+        if app_mode and app_path:
+            external_scope = {**process_environment, **env_scope}
+            locals_scope = {key: expand_str(value, external_scope) for key, value in parent_locals.items()}
+            return expand_str(node, {**external_scope, **locals_scope})
         return expand_str(node, {**env_scope, **parent_locals})
 
     env = parent_env.copy()
@@ -397,14 +405,18 @@ def process_node(
         env.update(raw_env)
     raw_locals = node.get("locals")
     where = f"layout{parent_path}"
+    env_scope = _resolve_environment(env, process_environment, where) if app_mode else {}
+    external_scope = {**process_environment, **env_scope} if app_mode else {}
     locals_ = _resolve_locals(raw_locals, parent_locals, where)
     scope = locals_
+    container_locals = {key: expand_str(value, external_scope) for key, value in locals_.items()}
+    container_scope = {**external_scope, **container_locals} if app_mode else locals_
     clear = node.get("clear", parent_clear)
     if not isinstance(clear, bool):
         raise ValueError(f"clear must be a boolean at {where}")
     raw_container = node.get("container")
     if "container" in node:
-        container = _parse_container(raw_container, scope, where) if raw_container is not None else None
+        container = _parse_container(raw_container, container_scope, where) if raw_container is not None else None
     else:
         container = parent_container
     if isinstance(raw_env, dict):
@@ -464,6 +476,8 @@ def process_node(
             parent_clear=clear,
             parent_after_clear_commands=after_clear_commands,
             parent_env_commands=env_commands,
+            app_mode=app_mode,
+            app_path=key in ("root", "cwd"),
         )
 
     if any(key in node for key in ("panes", "tabs", "workspaces")):
@@ -473,7 +487,7 @@ def process_node(
         commands.append("clear")
     commands.extend(after_clear_commands)
     if container is not None:
-        name = _container_name(container, names, scope, where)
+        name = _container_name(container, names, container_scope, where)
         result["command"] = _container_command(container, commands, name, where)
     elif commands:
         result["command"] = " && ".join(commands)
