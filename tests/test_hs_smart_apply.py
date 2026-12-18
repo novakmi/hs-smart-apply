@@ -510,10 +510,39 @@ def test_invalid_layout_reports_error(expression) -> None:
 
 
 def test_layout_rejects_wrong_count_and_conflicting_split() -> None:
-    with pytest.raises(ValueError, match="exactly 2"):
-        process_node({"tabs": [{"layout": "1|1", "panes": [{}]}]}, {}, {})
+    with pytest.raises(ValueError, match="at most 2"):
+        process_node({"tabs": [{"layout": "1|1", "panes": [{}, {}, {}]}]}, {}, {})
     with pytest.raises(ValueError, match="cannot be combined"):
         process_node({"tabs": [{"layout": "1|1", "panes": [{}, {"split": "down"}]}]}, {}, {})
+
+
+def test_layout_fills_missing_panes_and_preserves_expression_order() -> None:
+    layout = {
+        "commands": ["setup"],
+        "tabs": [{"layout": "(1-1)|(1-1)", "panes": [{"commands": ["first"]}, {"commands": ["second"]}]}],
+    }
+    panes = process_node(layout, {}, {})["tabs"][0]["panes"]
+    assert [(p["id"], p["command"]) for p in panes] == [
+        ("hs_layout_1", "setup && first"),
+        ("hs_layout_3", "setup"),
+        ("hs_layout_2", "setup && second"),
+        ("hs_layout_4", "setup"),
+    ]
+
+
+@pytest.mark.parametrize("panes", [None, []])
+def test_layout_allows_no_pane_definitions(panes) -> None:
+    tab = {"layout": "1|1"}
+    if panes is not None:
+        tab["panes"] = panes
+    result = process_node({"tabs": [tab]}, {}, {})["tabs"][0]["panes"]
+    assert len(result) == 2
+    assert all("command" not in pane for pane in result)
+
+
+def test_layout_rejects_non_mapping_panes() -> None:
+    with pytest.raises(ValueError, match="mappings"):
+        process_node({"tabs": [{"layout": "1|1", "panes": [None]}]}, {}, {})
 
 
 def test_non_list_commands_are_ignored() -> None:

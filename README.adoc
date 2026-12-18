@@ -302,8 +302,9 @@ workspaces:
           - commands: ["echo bottom-right"]
 ----
 
-The pane list must contain one mapping for each `1`, in expression order;
-use `{}` for an empty pane. For example, `(1|1)-(1|1)` produces two rows.
+Pane definitions are assigned to `1` entries in expression order. Omitted
+trailing definitions create empty panes; use `{}` to leave an earlier pane empty.
+The list cannot contain more mappings than the layout has panes. For example, `(1|1)-(1|1)` produces two rows.
 The preprocessor generates pane IDs and `from:`, `split:`, and `ratio:` fields
 for herdr-spreader; it preserves explicit pane IDs. Do not set `from:`,
 `split:`, or `ratio:` on a pane in a tab with `layout:`. Branching layouts
@@ -313,7 +314,9 @@ require herdr-spreader 0.4.0 or a version that supports `id:` and `from:`.
 
 `container:` accepts a compact string or a mapping; use `null` to disable an
 inherited container. Container settings inherit as a whole; a child declaration
-replaces the parent declaration.
+replaces the parent declaration. Container panes run setup commands using
+`bash` and then start an interactive Bash shell. Bash must be available in the
+container.
 
 [cols="1,1,1,3",options="header"]
 |===

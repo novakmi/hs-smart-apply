@@ -299,8 +299,9 @@ def _expand_pane_layout(expression: Any, panes: Any, where: str) -> list[dict[st
     tree = parse()
     if pos != len(tokens):
         raise ValueError(f"unexpected character in layout at {where}")
-    if not isinstance(panes, list) or len(panes) != leaves or any(not isinstance(p, dict) for p in panes):
-        raise ValueError(f"layout specifies {leaves} panes; panes must contain exactly {leaves} mappings at {where}")
+    if not isinstance(panes, list) or len(panes) > leaves or any(not isinstance(p, dict) for p in panes):
+        raise ValueError(f"layout specifies {leaves} panes; panes must contain at most {leaves} mappings at {where}")
+    panes = [*panes, *({} for _ in range(leaves - len(panes)))]
     if any(any(k in pane for k in ("split", "from", "ratio")) for pane in panes):
         raise ValueError(f"layout cannot be combined with pane split, from, or ratio at {where}")
     used = {pane.get("id") for pane in panes if isinstance(pane.get("id"), str)}
@@ -399,6 +400,9 @@ def process_node(
             return expand_str(node, {**external_scope, **locals_scope})
         return expand_str(node, {**env_scope, **parent_locals})
 
+    if "layout" in node and "panes" not in node:
+        node = {**node, "panes": []}
+
     env = parent_env.copy()
     raw_env = node.get("env")
     if isinstance(raw_env, dict):
@@ -442,8 +446,6 @@ def process_node(
     result: dict[str, Any] = {}
     pane_layout = node.get("layout")
     if "layout" in node:
-        if "panes" not in node:
-            raise ValueError(f"layout requires panes at {where}")
         pane_layout = _expand_pane_layout(pane_layout, node["panes"], where)
     for key, value in node.items():
         if key in (

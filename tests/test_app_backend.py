@@ -113,8 +113,7 @@ def test_app_expands_compact_container_from_process_environment(monkeypatch, tmp
     monkeypatch.setattr(app_backend, "apply", lambda layout, actions: captured.setdefault("layout", layout) and 0)
     layout = tmp_path / "layout.yaml"
     layout.write_text(
-        "workspaces:\n  - name: demo\n    container: 'docker@$APP_CONTAINER'\n"
-        "    tabs:\n      - panes: [{}]\n",
+        "workspaces:\n  - name: demo\n    container: 'docker@$APP_CONTAINER'\n    tabs:\n      - panes: [{}]\n",
         encoding="utf-8",
     )
     assert main(["--app", str(layout)]) == 0

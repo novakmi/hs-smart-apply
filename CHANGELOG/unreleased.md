@@ -14,6 +14,9 @@
 
 ## Fixed
 
+- Allow pane layout expressions to create panes without explicit definitions;
+  those panes inherit parent setup commands.
+
 - Expand host environment variables in app-mode paths and container declarations.
 
 - Preserve pane `wait_for:` metadata when inheriting setup commands, including
@@ -23,6 +26,6 @@
 
 - Separate shared YAML preprocessing from the Herdr App and spreader
   backends.
-- Set the development version to `0.2.0.dev2`.
+- Set the development version to `0.2.0.dev3`.
 
 - Updated the YAML reference for current herdr-spreader layout fields.
