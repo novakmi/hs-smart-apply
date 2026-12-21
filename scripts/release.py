@@ -3,15 +3,14 @@
 # ///
 """Finalize release notes, tag the current version, and create a GitHub release."""
 
+import re
 import subprocess
 import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
-CHANGELOG_DIR = Path("CHANGELOG")
-UNRELEASED_PATH = CHANGELOG_DIR / "unreleased.md"
+CHANGELOG_PATH = Path("CHANGELOG.md")
 RELEASE_BRANCH = "main"
-UNRELEASED_TEMPLATE = "# Unreleased\n\nRecord user-visible changes here before the next release.\n"
 
 
 class ReleaseError(RuntimeError):
@@ -132,74 +131,37 @@ def _github_release_exists(tag: str) -> bool:
     raise ReleaseError(f"Could not check whether GitHub release {tag} exists: {error}")
 
 
-def _has_release_notes(contents: str) -> bool:
-    """Return whether unreleased.md contains notes rather than only its template."""
-    lines = [line.strip() for line in contents.splitlines() if line.strip()]
-    normalized = "\n".join(lines).lower()
-    template_lines = [line.strip() for line in UNRELEASED_TEMPLATE.splitlines() if line.strip()]
-    template = "\n".join(template_lines).lower()
-    return len(lines) > 1 and normalized != template
-
-
-def _is_unreleased_template(contents: str) -> bool:
-    """Return whether unreleased.md is the fresh placeholder created by release."""
-    lines = [line.strip() for line in contents.splitlines() if line.strip()]
-    template_lines = [line.strip() for line in UNRELEASED_TEMPLATE.splitlines() if line.strip()]
-    return lines == template_lines
-
-
-def _finalized_contents(contents: str, name: str, version: str) -> str:
-    """Turn the unreleased heading into a versioned release heading."""
-    lines = contents.splitlines(keepends=True)
-    title = f"# {name} {version}\n"
-    if lines and lines[0].strip().lower() == "# unreleased":
-        lines[0] = title
-        return "".join(lines)
-    return f"{title}\n{contents.lstrip()}"
+def _section(contents: str, heading: str) -> tuple[re.Match[str], str] | None:
+    """Find one second-level changelog section and its body."""
+    headings = list(re.finditer(r"(?m)^## ([^\n]+)\s*$", contents))
+    matches = [index for index, item in enumerate(headings) if item.group(1).strip() == heading]
+    if len(matches) > 1:
+        raise ReleaseError(f"Duplicate changelog section: {heading}")
+    if not matches:
+        return None
+    index = matches[0]
+    match = headings[index]
+    end = headings[index + 1].start() if index + 1 < len(headings) else len(contents)
+    return match, contents[match.end() : end].strip()
 
 
 def _prepare_release_notes(name: str, version: str) -> Path:
-    """Finalize unreleased notes, preserving compatibility with older projects."""
-    versioned_path = CHANGELOG_DIR / f"{version}.md"
-    if versioned_path.exists() and UNRELEASED_PATH.exists():
-        versioned_contents = versioned_path.read_text(encoding="utf-8")
-        unreleased_contents = UNRELEASED_PATH.read_text(encoding="utf-8")
-        if _has_release_notes(versioned_contents) and _is_unreleased_template(unreleased_contents):
-            return versioned_path
-        raise ReleaseError("Both release changelog files exist; resolve the state manually.")
-    if versioned_path.exists():
-        if not _has_release_notes(versioned_path.read_text(encoding="utf-8")):
-            raise ReleaseError(f"{versioned_path} does not contain release notes.")
-        return versioned_path
-    if not UNRELEASED_PATH.exists():
-        raise ReleaseError("No release changelog exists; add release notes first.")
-
-    contents = UNRELEASED_PATH.read_text(encoding="utf-8")
-    if not _has_release_notes(contents):
-        raise ReleaseError(f"{UNRELEASED_PATH} does not contain release notes.")
-
-    versioned_path.parent.mkdir(parents=True, exist_ok=True)
-    UNRELEASED_PATH.rename(versioned_path)
-    versioned_path.write_text(
-        _finalized_contents(contents, name, version),
-        encoding="utf-8",
-    )
-    UNRELEASED_PATH.write_text(UNRELEASED_TEMPLATE, encoding="utf-8")
-    _run("git", "add", str(versioned_path), str(UNRELEASED_PATH))
-    _run("git", "commit", "-m", f"Prepare release notes for v{version}")
-    return versioned_path
+    """Validate that the changelog contains notes for this version."""
+    del name
+    if not CHANGELOG_PATH.exists():
+        raise ReleaseError("CHANGELOG.md is missing; add release notes first.")
+    section = _section(CHANGELOG_PATH.read_text(encoding="utf-8"), version)
+    if section is None or not section[1]:
+        raise ReleaseError(f"CHANGELOG.md has no notes for {version}.")
+    return CHANGELOG_PATH
 
 
 def _release_notes(notes_path: Path, name: str, version: str) -> tuple[str, str]:
-    """Read the GitHub Release title and body from a versioned notes file."""
-    lines = notes_path.read_text(encoding="utf-8").splitlines(keepends=True)
-    title = f"{name} {version}"
-    if lines and lines[0].startswith("# "):
-        title = lines[0].lstrip("# ").strip()
-        lines = lines[1:]
-        if lines and not lines[0].strip():
-            lines = lines[1:]
-    return title, "".join(lines).rstrip()
+    """Extract the requested version for the GitHub Release."""
+    section = _section(notes_path.read_text(encoding="utf-8"), version)
+    if section is None or not section[1]:
+        raise ReleaseError(f"No changelog notes found for {version}.")
+    return f"{name} {version}", section[1]
 
 
 def main() -> int:

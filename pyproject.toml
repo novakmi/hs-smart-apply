@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hs-smart-apply"
-version = "0.2.0.dev3"
+version = "0.3.0.dev0"
 description = "A smart preprocessor for herdr-spreader YAML layouts."
 readme = "README.md"
 authors = [
@@ -38,15 +38,11 @@ test = [
 typecheck = [
     "ty",
 ]
-docs = [
-    "zensical",
-    "mkdocstrings-python",
-]
 
 [project.urls]
 bugs = "https://github.com/novakmi/hs-smart-apply/issues"
 changelog = "https://github.com/novakmi/hs-smart-apply/releases"
-documentation = "https://novakmi.github.io/hs-smart-apply/"
+documentation = "https://github.com/novakmi/hs-smart-apply/blob/main/README.adoc"
 homepage = "https://github.com/novakmi/hs-smart-apply"
 
 [project.scripts]

@@ -31,7 +31,7 @@ toc::[]
   pane to clear each affected pane after setup; descendants inherit it and can
   disable it with `clear: false`. Add `commands_after_clear:` at those levels
   to run inherited commands after the optional clear, including in containers.
-* *Container panes*: declare `container:` on a pane (or inherit it like `env:`)
+* *Experimental container panes*: declare `container:` on a pane (or inherit it like `env:`)
   to run its commands inside an `lxc`, `docker`, or `podman` container and end
   in an interactive shell there.
 * *Preview options*: use `--print` to inspect expanded YAML or `--dry-run` to
@@ -120,7 +120,8 @@ hs-smart-apply --workspace-action replace --workspace api --workspace worker lay
   workspace definitions. The default is `add`; YAML can also set a default
   `workspace-action:` at the top level and override it on individual
   workspaces. An explicitly supplied CLI option overrides YAML actions for all
-  selected workspaces. `keep` adds only YAML workspaces whose names do not
+  selected workspaces. `rerun` is experimental; see Experimental workspace
+  command rerun below. `keep` adds only YAML workspaces whose names do not
   already exist in the selected session. Duplicate YAML workspace names are
   rejected by Herdr.
 * `--workspace NAME`: select a workspace name; repeat the option to select
@@ -232,7 +233,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `commands:` | list of strings or `{commands: string}` mappings | `[]` | Setup commands run in every descendant pane before `clear`.
 | `clear:` | boolean | `false` | Clear each descendant pane after setup; inherited and overridable below.
 | `commands_after_clear:` | list of strings | `[]` | Commands run after the optional clear; inherited and accumulated below, and still run when `clear: false`.
-| `container:` | string, mapping, or `null` | unset | Container execution inherited by descendants. Set to `null` to run descendants on the host. See Container fields below.
+| `container:` | string, mapping, or `null` | unset | Experimental container execution inherited by descendants. Set to `null` to run descendants on the host. See Container fields below.
 | `workspace-action:` | `add`, `keep`, `delete`, `replace`, or `rerun` | `add` | Default operation for every workspace; a workspace-level value overrides it. An explicit CLI `--workspace-action` overrides YAML values.
 |===
 
@@ -310,7 +311,7 @@ for herdr-spreader; it preserves explicit pane IDs. Do not set `from:`,
 `split:`, or `ratio:` on a pane in a tab with `layout:`. Branching layouts
 require herdr-spreader 0.4.0 or a version that supports `id:` and `from:`.
 
-=== Container fields
+=== Experimental container fields
 
 `container:` accepts a compact string or a mapping; use `null` to disable an
 inherited container. Container settings inherit as a whole; a child declaration
@@ -417,8 +418,18 @@ hs-apply-to frontend-staging layout.yaml
 
 == Contributing
 
-See link:CONTRIBUTING.md[CONTRIBUTING.md] for development setup, testing, and
-documentation instructions.
+Contributions and bug reports are welcome. Please include reproduction steps
+and relevant environment details in https://github.com/novakmi/hs-smart-apply/issues[bug reports].
+For development setup and checks, see the installation section above. Update the
+README and tests when changing user-facing behavior.
+
+Record release-worthy changes under the relevant version in `CHANGELOG.md`. To
+prepare a release, update the version in `pyproject.toml` and
+`src/hs_smart_apply/_version.py`, add its changelog section, commit the changes,
+and run `just release` from a clean `main` branch matching `origin/main`. The
+release command uses that section for the GitHub Release and pushes the tag.
+
+For vulnerability reports, see link:SECURITY.md[SECURITY.md].
 
 == Author
 

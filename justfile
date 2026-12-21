@@ -6,7 +6,6 @@ list:
 
 alias b := build
 alias c := clean
-alias d := docs-serve
 alias t := test
 alias tc := type-check
 
@@ -64,15 +63,6 @@ coverage:
     uv run --python=3.14 coverage combine
     uv run --python=3.14 coverage report
     uv run --python=3.14 coverage html
-
-# Serve docs locally with live reload
-docs-serve:
-    -lsof -ti :8000 | xargs kill
-    uv run --group docs zensical serve
-
-# Build docs (strict mode, fails on warnings)
-docs-build:
-    uv run --group docs zensical build --clean
 
 # Build the project, useful for checking that packaging is correct
 build:
