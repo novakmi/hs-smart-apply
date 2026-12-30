@@ -97,6 +97,9 @@ def _prepare_rerun(layout: dict[str, Any], actions: dict[str, str], env: dict[st
 
 
 def apply(expanded: Any, actions: dict[str, str], names: list[str], session: str | None, data: Any) -> int:
+    # Work on local copies to avoid mutating caller's objects.
+    expanded = dict(expanded) if isinstance(expanded, dict) else expanded
+    names = list(names)
     tmp_name: str | None = None
     try:
         apply_env = dict(os.environ)

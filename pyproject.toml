@@ -4,8 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hs-smart-apply"
-version = "0.3.0.dev0"
+version = "0.3.0.dev1"
 description = "A smart preprocessor for herdr-spreader YAML layouts."
+# Primary documentation is README.adoc. pyproject.toml requires a Markdown
+# file for the readme field, so README.md is a stub pointing to README.adoc.
 readme = "README.md"
 authors = [
   {name = "Michal Novak", email = "it.novakmi@gmail.com"}

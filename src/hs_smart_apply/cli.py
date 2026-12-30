@@ -12,7 +12,6 @@ import yaml
 from . import spreader_backend
 from ._version import __version__
 from .layout import _selected_workspace_names, _workspace_actions, dump_layout, process_node
-from .layout import expand_str as expand_str
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,19 +58,19 @@ def main(argv: list[str] | None = None) -> int:
             args.workspace_names,
             require_yaml_names=not all(action == "delete" for action in actions.values()),
         )
+        # Compute the top-level default action as a fallback for names selected
+        # via --workspace that are not in the YAML (and thus have no entry in
+        # the actions dict from _workspace_actions).
         default_action = data.get("workspace-action", "add") if isinstance(data, dict) else "add"
         actions = {name: actions.get(name, args.workspace_action or default_action) for name in names}
         if isinstance(expanded, dict) and "workspaces" in expanded:
+            selected = set(args.workspace_names) if args.workspace_names else None
             expanded["workspaces"] = [
                 workspace
                 for workspace in expanded.get("workspaces", [])
                 if isinstance(workspace, dict)
-                and (
-                    workspace.get("name") in args.workspace_names
-                    if args.workspace_names
-                    else workspace.get("name") is None or actions.get(workspace.get("name")) != "delete"
-                )
                 and actions.get(workspace.get("name")) != "delete"
+                and (selected is None or workspace.get("name") in selected)
             ]
     except (OSError, yaml.YAMLError, ValueError) as exc:
         print(f"hs-smart-apply: {exc}", file=sys.stderr)

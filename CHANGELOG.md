@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0.dev1
+
+### Fixed
+
+- Reject workspace names containing variables to prevent action/selection
+  mismatches between raw YAML names and expanded names.
+- Validate layout types (`workspaces`, `tabs`, `panes`, `env`, `locals`) and
+  reject non-string `env` values instead of silently converting them.
+- Reject duplicate workspace names in the `--app` backend.
+- Fix tilde expansion: commands no longer expand `~` to the host home directory
+  (it now resolves at runtime in the pane shell, including containers), and
+  tildes introduced by local/env substitution are expanded correctly.
+- Remove duplicate `hs_smart_apply` executable entry point.
+
+### Changed
+
+- Simplify workspace filtering in the CLI and avoid input mutation in the
+  spreader backend.
+- Add version drift test between `pyproject.toml` and `_version.py`.
+
 ## 0.3.0.dev0
 
 ### Changed

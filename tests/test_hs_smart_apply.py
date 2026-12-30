@@ -822,6 +822,18 @@ def test_version_option_prints_package_version(capsys) -> None:
     assert capsys.readouterr().out.strip() == f"hs-smart-apply {__version__}"
 
 
+def test_version_matches_pyproject_toml() -> None:
+    """Ensure _version.py and pyproject.toml stay in sync."""
+    import tomllib
+
+    from hs_smart_apply import __version__
+
+    pyproject_path = Path(__file__).parents[1] / "pyproject.toml"
+    with pyproject_path.open("rb") as f:
+        pyproject = tomllib.load(f)
+    assert pyproject["project"]["version"] == __version__
+
+
 def test_env_references_resolve_within_env_but_not_from_locals() -> None:
     layout = {
         "workspaces": [

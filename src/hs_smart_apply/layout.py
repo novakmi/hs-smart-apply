@@ -485,7 +485,8 @@ def process_node(
         if key == "panes" and "layout" in node:
             value = pane_layout
         if key == "wait_for" and isinstance(value, dict):
-            env_scope = _resolve_environment(env, process_environment, where)
+            if not app_mode:
+                env_scope = _resolve_environment(env, process_environment, where)
             result[key] = {k: expand_str(v, {**env_scope, **locals_}) for k, v in value.items()}
             continue
         result[key] = process_node(
