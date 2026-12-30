@@ -41,13 +41,27 @@ def _path(base: str, child: Any) -> str:
 def _validate(layout: Any) -> None:
     if not isinstance(layout, dict) or not isinstance(layout.get("workspaces"), list):
         raise ValueError("--app requires a workspaces list")
+    seen_names: set[str] = set()
     for workspace in layout["workspaces"]:
         if not isinstance(workspace, dict) or not isinstance(workspace.get("name"), str):
             raise ValueError("--app requires a name for each workspace")
-        for tab in workspace.get("tabs", []):
+        name = workspace["name"]
+        if name in seen_names:
+            raise ValueError(f"--app requires unique workspace names; duplicate: {name!r}")
+        seen_names.add(name)
+        tabs = workspace.get("tabs", [])
+        if not isinstance(tabs, list):
+            raise ValueError("--app requires tabs to be a list")
+        for tab in tabs:
+            if not isinstance(tab, dict):
+                raise ValueError("--app requires each tab to be a mapping")
             panes = tab.get("panes", [])
+            if not isinstance(panes, list):
+                raise ValueError("--app requires panes to be a list")
             ids: set[str] = set()
             for index, pane in enumerate(panes):
+                if not isinstance(pane, dict):
+                    raise ValueError("--app requires each pane to be a mapping")
                 if "wait_for" in pane:
                     raise ValueError("--app does not yet support wait_for")
                 if index and pane.get("ratio", 0.5) != 0.5:

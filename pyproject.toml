@@ -47,7 +47,6 @@ homepage = "https://github.com/novakmi/hs-smart-apply"
 
 [project.scripts]
 hs-smart-apply = "hs_smart_apply.cli:main"
-hs_smart_apply = "hs_smart_apply.cli:main"
 
 [tool.ty]
 # All rules are enabled as "error" by default; no need to specify unless overriding.

@@ -15,23 +15,37 @@ _CONTAINER_TYPES = ("lxc", "docker", "podman")
 _CONTAINER_SPEC_KEYS = {"type", "name", "user", "workdir"}
 
 
-def expand_str(value: Any, scope: dict[str, Any]) -> Any:
-    """Expand tilde and shell-style variables using a layout scope."""
+def expand_str(value: Any, scope: dict[str, Any], *, expand_tilde: bool = True) -> Any:
+    """Expand tilde and shell-style variables using a layout scope.
+
+    When expand_tilde is False, ~ is not expanded. Use this for command strings
+    where ~ should resolve at runtime in the pane shell (e.g., inside containers),
+    not at preprocessing time on the host.
+    """
     if not isinstance(value, str):
         return value
-    value = os.path.expanduser(value)
 
     def replace(match: re.Match[str]) -> str:
         name = match.group(1) or match.group(2)
         default = match.group(3)
         current = scope.get(name)
+        # Intentional: when the variable is not in the YAML scope (current is None),
+        # leave the ${VAR:-default} expression unchanged. This allows runtime shell
+        # variables like ${HOME:-/fallback} to expand in the pane shell at runtime,
+        # not at preprocessing time. Only expand defaults for variables that ARE in
+        # the scope (either set to a value or set to empty).
         if current is not None and default is not None and current == "":
             return default
         if current is not None:
             return str(current)
         return match.group(0)
 
-    return _VARIABLE.sub(replace, value)
+    result = _VARIABLE.sub(replace, value)
+    # Expand tilde after variable substitution so that ~ introduced by a local
+    # or env value is also expanded. Skip entirely for command strings.
+    if expand_tilde:
+        result = os.path.expanduser(result)
+    return result
 
 
 def _node_commands(node: dict[str, Any], scope: dict[str, Any]) -> list[str]:
@@ -41,9 +55,9 @@ def _node_commands(node: dict[str, Any], scope: dict[str, Any]) -> list[str]:
     commands = []
     for item in value:
         if isinstance(item, str):
-            commands.append(expand_str(item, scope))
+            commands.append(expand_str(item, scope, expand_tilde=False))
         elif isinstance(item, dict) and isinstance(item.get("commands"), str):
-            commands.append(expand_str(item["commands"], scope))
+            commands.append(expand_str(item["commands"], scope, expand_tilde=False))
     return commands
 
 
@@ -52,7 +66,7 @@ def _node_after_clear_commands(node: dict[str, Any], scope: dict[str, Any]) -> l
     value = node.get("commands_after_clear", [])
     if not isinstance(value, list):
         return []
-    return [expand_str(item, scope) for item in value if isinstance(item, str)]
+    return [expand_str(item, scope, expand_tilde=False) for item in value if isinstance(item, str)]
 
 
 def _resolve_locals(raw_locals: Any, parent_locals: dict[str, Any], where: str) -> dict[str, Any]:
@@ -405,10 +419,19 @@ def process_node(
 
     env = parent_env.copy()
     raw_env = node.get("env")
+    where = f"layout{parent_path}"
+    if raw_env is not None and not isinstance(raw_env, dict):
+        raise ValueError(f"env must be a mapping at {where}; got {type(raw_env).__name__}")
     if isinstance(raw_env, dict):
+        for key, value in raw_env.items():
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"env value for {key!r} must be a string at {where}; got {type(value).__name__}"
+                )
         env.update(raw_env)
     raw_locals = node.get("locals")
-    where = f"layout{parent_path}"
+    if raw_locals is not None and not isinstance(raw_locals, dict):
+        raise ValueError(f"locals must be a mapping at {where}; got {type(raw_locals).__name__}")
     env_scope = _resolve_environment(env, process_environment, where) if app_mode else {}
     external_scope = {**process_environment, **env_scope} if app_mode else {}
     locals_ = _resolve_locals(raw_locals, parent_locals, where)
@@ -498,6 +521,8 @@ def process_node(
 
 def _selected_workspace_names(data: Any, selected: list[str] | None, *, require_yaml_names: bool = True) -> list[str]:
     workspaces = data.get("workspaces", []) if isinstance(data, dict) else []
+    if not isinstance(workspaces, list):
+        raise ValueError("workspaces must be a list")
     yaml_names = [w["name"] for w in workspaces if isinstance(w, dict) and isinstance(w.get("name"), str)]
     names = selected if selected else yaml_names
     missing = set(names) - set(yaml_names)

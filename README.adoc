@@ -174,8 +174,8 @@ checkout's `src/` directory and pass the module name (not the directory) to
 
 [source,shell]
 ----
-PYTHONPATH="$HOME/vol/src/projects/hs-smart-apply/src" \
-  python3 -m hs_smart_apply "$HOME/vol/cn/tailf/herdr/sysval.yaml"
+PYTHONPATH="$HOME/src/hs-smart-apply/src" \
+  python3 -m hs_smart_apply /path/to/layout.yaml
 ----
 
 == Experimental workspace command rerun

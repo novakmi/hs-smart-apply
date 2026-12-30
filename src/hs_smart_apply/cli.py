@@ -48,6 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with args.layout.open(encoding="utf-8") as layout_file:
             data = yaml.safe_load(layout_file)
+        if isinstance(data, dict) and isinstance(data.get("workspaces"), list):
+            for ws in data["workspaces"]:
+                if isinstance(ws, dict) and isinstance(ws.get("name"), str) and "$" in ws["name"]:
+                    raise ValueError(f"workspace name {ws['name']!r} contains variables; use literal names")
         expanded = process_node(data, dict(os.environ), {}, app_mode=args.app)
         actions = _workspace_actions(data, args.workspace_action)
         names = _selected_workspace_names(

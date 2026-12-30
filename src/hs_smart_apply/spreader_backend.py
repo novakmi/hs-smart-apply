@@ -138,6 +138,9 @@ def apply(expanded: Any, actions: dict[str, str], names: list[str], session: str
             if close_status:
                 return close_status
         names = [name for name in names if actions[name] != "delete"]
+        # Intentional: only short-circuit when the YAML had a "workspaces" key.
+        # Layouts without a "workspaces" key (e.g., just "panes: []") are valid
+        # and must still be passed to herdr-spreader apply.
         if not names and isinstance(data, dict) and "workspaces" in data:
             print("No workspaces to add.")
             return 0
