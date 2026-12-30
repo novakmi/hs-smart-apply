@@ -154,35 +154,49 @@ def apply(layout: Any, actions: dict[str, str]) -> int:
             panes = tab.get("panes", [])
             if not panes:
                 panes = [{}]
+            tab_folder = _path(_path(root, tab.get("cwd")), panes[0].get("cwd"))
             if tab_index:
                 created = _do(
                     "tab.new",
                     {
                         "space": space_id,
                         "name": tab.get("label"),
-                        "folder": _path(_path(root, tab.get("cwd")), panes[0].get("cwd")),
+                        "folder": tab_folder,
                         "focus": False,
                     },
                 )
             tab_id = created["tab"]
             # space.new/tab.new return a terminal; locate its pane in the app state.
             app_state = _run(["herdr-app", "ls"])
-            app_tab = next(t for sp in app_state["spaces"] for t in sp["tabs"] if t["id"] == tab_id)
-            root_terminal = next(t for t in app_tab["terminals"] if t["terminal"] == created["terminal"])
+            app_tab = next(
+                (t for sp in app_state["spaces"] for t in sp["tabs"] if t["id"] == tab_id),
+                None,
+            )
+            if app_tab is None:
+                raise RuntimeError(f"tab {tab_id!r} not found in app state after creation")
+            root_terminal = next(
+                (t for t in app_tab["terminals"] if t["terminal"] == created["terminal"]),
+                None,
+            )
+            if root_terminal is None:
+                raise RuntimeError(f"terminal {created['terminal']!r} not found in tab {tab_id!r}")
             pane_id, terminal_id = root_terminal["pane"], root_terminal["terminal"]
             pane_ids: dict[str, str] = {}
+            pane_paths: dict[str, str] = {pane_id: tab_folder}
             previous = pane_id
             for index, pane in enumerate(panes):
+                source = pane_ids[pane["from"]] if pane.get("from") else previous
+                source_path = pane_paths[source]
                 if index:
-                    source = pane_ids[pane["from"]] if pane.get("from") else previous
                     new = _do("pane.split", {"pane": source, "direction": pane.get("split", "right")})
                     pane_id, terminal_id = new["pane"], new["terminal"]
+                pane_path = _path(_path(root, tab.get("cwd")), pane.get("cwd"))
+                pane_paths[pane_id] = pane_path
                 if pane.get("id"):
                     pane_ids[pane["id"]] = pane_id
                 previous = pane_id
                 command = pane.get("command")
-                if index and pane.get("cwd"):
-                    pane_path = _path(_path(root, tab.get("cwd")), pane["cwd"])
+                if index and pane_path != source_path:
                     command = f"cd {shlex.quote(pane_path)}" + (f" && {command}" if command else "")
                 if command:
                     _run(["hc", "send", "--json", terminal_id, command])

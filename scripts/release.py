@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.12"
 # ///
 """Finalize release notes, tag the current version, and create a GitHub release."""
 
@@ -145,9 +145,8 @@ def _section(contents: str, heading: str) -> tuple[re.Match[str], str] | None:
     return match, contents[match.end() : end].strip()
 
 
-def _prepare_release_notes(name: str, version: str) -> Path:
+def _prepare_release_notes(version: str) -> Path:
     """Validate that the changelog contains notes for this version."""
-    del name
     if not CHANGELOG_PATH.exists():
         raise ReleaseError("CHANGELOG.md is missing; add release notes first.")
     section = _section(CHANGELOG_PATH.read_text(encoding="utf-8"), version)
@@ -175,7 +174,7 @@ def main() -> int:
         _ensure_clean_worktree()
         _ensure_release_branch()
         _ensure_tag_state(tag)
-        notes_path = _prepare_release_notes(name, version)
+        notes_path = _prepare_release_notes(version)
         _push_release_branch()
         title, notes = _release_notes(notes_path, name, version)
 

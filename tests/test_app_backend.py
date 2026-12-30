@@ -55,7 +55,69 @@ def test_app_applies_layout_with_branching_and_commands(monkeypatch):
     }
     assert app_backend.apply(layout, {"demo": "add"}) == 0
     assert [c[2] for c in calls if c[:2] == ["herdr-app", "do"]] == ["space.new", "pane.split", "pane.focus"]
-    assert any(c[:3] == ["hc", "send", "--json"] and c[-1] == "echo second" for c in calls)
+    assert any(
+        c[:3] == ["hc", "send", "--json"] and c[-1] == "echo second"
+        for c in calls
+    )
+
+
+def test_app_split_pane_cds_only_when_path_differs_from_source(monkeypatch):
+    calls = []
+    split_count = 0
+    state = {"spaces": []}
+
+    def fake_run(argv, **kwargs):
+        nonlocal split_count
+        calls.append(argv)
+        if argv == ["herdr-app", "ls"]:
+            return SimpleNamespace(returncode=0, stdout=json.dumps(state), stderr="")
+        if argv[:2] == ["herdr-app", "do"]:
+            action, args = argv[2], json.loads(argv[3])
+            if action == "space.new":
+                state["spaces"].append(
+                    {
+                        "id": "sp1",
+                        "name": args["name"],
+                        "tabs": [{"id": "tb1", "terminals": [{"pane": "p1", "terminal": "t1"}]}],
+                    }
+                )
+                value = {"space": "sp1", "tab": "tb1", "terminal": "t1"}
+            elif action == "pane.split":
+                split_count += 1
+                value = {"pane": f"p{split_count + 1}", "terminal": f"t{split_count + 1}"}
+            else:
+                value = {}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(value), stderr="")
+        return SimpleNamespace(returncode=0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(app_backend.subprocess, "run", fake_run)
+    layout = {
+        "workspaces": [
+            {
+                "name": "demo",
+                "root": "/repo",
+                "tabs": [
+                    {
+                        "label": "shell",
+                        "panes": [
+                            {"id": "api", "cwd": "services/api", "command": "echo api"},
+                            {"command": "echo root"},
+                            {"command": "echo still-root"},
+                            {"from": "api", "cwd": "services/web", "command": "echo web"},
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    assert app_backend.apply(layout, {"demo": "add"}) == 0
+    sent = [c[-1] for c in calls if c[:3] == ["hc", "send", "--json"]]
+    assert sent == [
+        "echo api",
+        "cd /repo && echo root",
+        "echo still-root",
+        "cd /repo/services/web && echo web",
+    ]
 
 
 def test_unsupported_layout_is_rejected_before_app_changes(monkeypatch):

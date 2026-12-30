@@ -32,9 +32,8 @@ def _close_named_workspaces(names: list[str], env: dict[str, str], action: str) 
     except RuntimeError as exc:
         print(f"hs-smart-apply: {exc}", file=sys.stderr)
         return 1
-    ids = [w["workspace_id"] for w in workspaces if w.get("label") in names]
-    for workspace_id in ids:
-        label = next(w["label"] for w in workspaces if w.get("workspace_id") == workspace_id)
+    matches = [(w["workspace_id"], w["label"]) for w in workspaces if w.get("label") in names]
+    for workspace_id, label in matches:
         print(f"{action.capitalize()} workspace: {label}")
         result = subprocess.run(["herdr", "workspace", "close", workspace_id], check=False, env=env)
         if result.returncode:
@@ -61,7 +60,7 @@ def _check_pane(pane_id: str, env: dict[str, str]) -> None:
     )
     if not isinstance(pid, int) or pid <= 0 or group != pid or not isinstance(processes, list) or not processes:
         raise RuntimeError(f"pane {pane_id!r} is busy or its foreground process is unknown")
-    if any(process.get("pid") != pid for process in processes):
+    if any(not isinstance(process, dict) or process.get("pid") != pid for process in processes):
         raise RuntimeError(f"pane {pane_id!r} has a foreground program")
 
 

@@ -25,11 +25,26 @@ from hs_smart_apply.layout import _workspace_actions, expand_str, process_node
         ("${USER:-guest}", {"USER": ""}, "guest"),
         ("${USER:-guest}", {"USER": "michal"}, "michal"),
         ("$UNSET", {}, "$UNSET"),
+        ("echo $$", {"USER": "michal"}, "echo $$"),
+        ("$$USER", {"USER": "michal"}, "$$USER"),
+        ("$$$USER", {"USER": "michal"}, "$$michal"),
+        ("${ USER }", {"USER": "michal"}, "${ USER }"),
         (42, {}, 42),
     ],
 )
 def test_expand_str(value, scope, expected) -> None:
     assert expand_str(value, scope) == expected
+
+
+def test_double_dollar_preserved_in_locals_and_env() -> None:
+    layout = {
+        "locals": {"a": "val", "lit": "$$a", "mixed": "$$$a"},
+        "env": {"A": "envval", "LIT": "$$A", "MIXED": "$$$A"},
+        "panes": [{"commands": ["echo $lit $mixed"]}],
+    }
+
+    command = process_node(layout, {}, {})["panes"][0]["command"]
+    assert command == 'export A="envval" && export LIT="$$A" && export MIXED="$$envval" && echo $$a $$val'
 
 
 def test_expand_str_expands_tilde(monkeypatch) -> None:
@@ -551,6 +566,45 @@ def test_non_list_commands_are_ignored() -> None:
     assert "command" not in result["panes"][0]
 
 
+def test_command_is_only_attached_to_direct_pane_entries() -> None:
+    layout = {
+        "env": {"MODE": "dev"},
+        "commands": ["echo setup"],
+        "clear": True,
+        "workspaces": [
+            {"name": "empty-ws"},
+            {
+                "name": "ws",
+                "tabs": [
+                    {"label": "empty-tab"},
+                    {
+                        "label": "with-pane",
+                        "panes": [{"meta": {"owner": "team"}, "commands": ["echo hi"]}],
+                    },
+                ],
+            },
+        ],
+    }
+
+    result = process_node(layout, {}, {})
+    empty_ws, ws = result["workspaces"]
+    empty_tab, tab = ws["tabs"]
+    pane = tab["panes"][0]
+
+    assert "command" not in empty_ws
+    assert "command" not in empty_tab
+    assert "command" not in pane["meta"]
+    assert pane["command"] == 'export MODE="dev" && echo setup && echo hi && clear'
+
+
+def test_non_list_or_nested_panes_do_not_receive_commands() -> None:
+    mapping_result = process_node({"commands": ["echo setup"], "panes": {"name": "not-a-list"}}, {}, {})
+    nested_result = process_node({"commands": ["echo setup"], "panes": [[{"name": "nested"}]]}, {}, {})
+
+    assert "command" not in mapping_result["panes"]
+    assert "command" not in nested_result["panes"][0][0]
+
+
 def test_multiline_heredoc_command_is_preserved_and_expanded() -> None:
     heredoc = "docker exec app bash << 'EOF'\necho $MESSAGE\nEOF"
 
@@ -714,6 +768,24 @@ def test_workspace_selector_does_not_reapply_yaml_workspace_marked_delete(tmp_pa
     assert main(["--workspace", "remove-me", "--workspace", "add-me", "--print", str(layout)]) == 0
     expanded = yaml.safe_load(capsys.readouterr().out)
     assert [workspace["name"] for workspace in expanded["workspaces"]] == ["add-me"]
+
+
+def test_workspace_selector_allows_missing_delete_mixed_with_yaml_add(tmp_path, capsys) -> None:
+    layout = write_layout(
+        tmp_path,
+        "workspace-action: delete\nworkspaces:\n  - name: api\n    workspace-action: add\n",
+    )
+
+    assert main(["--workspace", "ghost", "--workspace", "api", "--print", str(layout)]) == 0
+    expanded = yaml.safe_load(capsys.readouterr().out)
+    assert [workspace["name"] for workspace in expanded["workspaces"]] == ["api"]
+
+
+def test_workspace_selector_rejects_missing_add_even_when_workspaces_empty(tmp_path, capsys) -> None:
+    layout = write_layout(tmp_path, "workspace-action: add\nworkspaces: []\n")
+
+    assert main(["--workspace", "missing", "--print", str(layout)]) == 1
+    assert "selected workspace(s) missing from YAML: missing" in capsys.readouterr().err
 
 
 def test_keep_applies_only_yaml_workspaces_missing_from_session(tmp_path, monkeypatch, capsys) -> None:
@@ -1013,6 +1085,12 @@ def test_missing_container_name_reports_error(tmp_path, capsys) -> None:
 
     assert main(["--print", str(layout)]) == 1
     assert "no container name resolved" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("container", ["docker@", "docker@   ", {"type": "docker", "name": ""}])
+def test_explicit_empty_container_name_reports_error(container) -> None:
+    with pytest.raises(ValueError, match="container name must not be empty"):
+        process_node({"name": "fallback", "container": container, "panes": [{}]}, {}, {})
 
 
 def test_unknown_container_type_reports_error(tmp_path, capsys) -> None:

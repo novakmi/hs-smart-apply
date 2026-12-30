@@ -1,6 +1,8 @@
 = hs-smart-apply
 :toc: macro
 :toc-placement!:
+:data-uri:
+
 :icons: font
 :source-highlighter: pygments
 :author: Michal Novak
@@ -15,18 +17,19 @@ toc::[]
 
 * *Hierarchical environment scoping*: inherit and override values with `env:`
   blocks at supported layout levels.
-* *Shared runtime environment*: `env:` declarations become shell exports in
-  each pane command. Parent values run first; workspace, tab, and pane values
-  override them later.
+* *Shared runtime environment*: `env:` declarations (string values with shell
+  identifier names) become `export` statements in each pane command. Parent
+  values run first; workspace, tab, and pane values override them later.
 * *Global and hierarchical `locals:`*: define reusable values that recursively
-  expand other locals in the same or parent nodes. Cyclic references report an
-  error. Env references to other declared env values resolve recursively into
-  those exports. Shell variables such as `$HOME` expand when pane commands run.
-* *Variable and path expansion*: expand `~` and local references while
-  preparing layout fields. Environment exports run in the pane shell, including
-  inside containers, so `$HOME` uses that shell's home directory.
-* *Command bubbling*: combine `commands:` lists from workspaces, tabs, and panes
-  into each pane's `command`, joined with `&&`.
+  expand other locals in the same or parent nodes. Cyclic references in
+  `locals:` or `env:` report an error.
+* *Variable and path expansion*: non-command leaf fields such as `root:` and
+  `cwd:` expand process environment variables, `env:`, `locals:`, and `~`.
+  Command strings expand `locals:` while leaving `~` and shell variables such
+  as `$HOME` to expand at runtime in the pane shell, including inside
+  containers.
+* *Command bubbling*: combine `commands:` lists from the top level, workspaces,
+  tabs, and panes into each pane's `command`, joined with `&&`.
 * *Clean pane startup*: set `clear: true` at the top level, workspace, tab, or
   pane to clear each affected pane after setup; descendants inherit it and can
   disable it with `clear: false`. Add `commands_after_clear:` at those levels
@@ -34,10 +37,62 @@ toc::[]
 * *Experimental container panes*: declare `container:` on a pane (or inherit it like `env:`)
   to run its commands inside an `lxc`, `docker`, or `podman` container and end
   in an interactive shell there.
-* *Preview options*: use `--print` to inspect expanded YAML or `--dry-run` to
-  print it without invoking `herdr-spreader`.
+* *Preview options*: use `--print` or `--dry-run` (mutually exclusive aliases)
+  to print the expanded YAML without invoking `herdr-spreader` or the Herdr
+  desktop app.
+
+.Context diagram
+ifdef::env-github[]
+GitHub does not support diagram rendering. View the rendered README on the project documentation site or locally with AsciiDoc.
+endif::[]
+ifndef::env-github[]
+[plantuml,diagram,svg]
+....
+@startuml
+skinparam dpi 96
+skinparam rectangle {
+  BackgroundColor<<system>> #E8F4F8
+  BorderColor #2E86AB
+}
+skinparam actor {
+  BackgroundColor #F5F5F5
+}
+
+actor "User" as User
+rectangle "hs-smart-apply" as HSA <<system>> {
+  [YAML Preprocessor]
+  [Variable Expansion]
+  [Command Bubbling]
+  [Container Wrapping]
+}
+database "layout.yaml" as YAML
+queue "Expanded YAML" as Expanded
+rectangle "Herdr CLI" as HerdrCLI {
+  [herdr-spreader]
+}
+rectangle "Herdr Desktop" as HerdrDesktop {
+  [herdr-app]
+  [hc]
+}
+rectangle "Containers" as Containers <<external>> {
+  [lxc / docker / podman]
+}
+
+User --> YAML : provides
+YAML --> HSA : input
+HSA --> Expanded : output
+Expanded --> HerdrCLI : apply (default)
+Expanded --> HerdrDesktop : apply (--app)
+HerdrCLI --> Containers : exec commands
+HerdrDesktop --> Containers : exec commands
+@enduml
+....
+endif::[]
 
 == Installation
+
+Requires Python 3.12 or newer (PyYAML is installed automatically with the
+package).
 
 Clone the project and install it with pip:
 
@@ -89,6 +144,10 @@ ruff format .
 ruff check . --fix
 ----
 
+If you use `uv` and `just`, `just check` runs the same checks (formatting,
+lint, type-check, and tests) via `uv run`, and `just fix-and-check` applies
+automatic fixes first.
+
 You can also install directly from the repository:
 
 [source,shell]
@@ -97,8 +156,45 @@ python -m pip install git+https://github.com/novakmi/hs-smart-apply.git
 ----
 
 Each method installs the `hs-smart-apply` executable into the active Python
-environment. Apply mode also requires `herdr-spreader` to be installed and
-available on `PATH`.
+environment.
+
+=== Runtime requirements
+
+* *Default apply mode*: `herdr-spreader` on `PATH`.
+* *`keep`, `delete`, `replace`, and `rerun` actions (default mode)*: `herdr`
+  CLI on `PATH`.
+* *Desktop app mode (`--app`)*: `herdr-app` and `hc` on `PATH`.
+* *LXC container panes with `user:`*: `sudo` available inside the container.
+
+=== Running from a source checkout
+
+From a project checkout, the CLI can also be launched as a Python module:
+
+[source,shell]
+----
+python -m hs_smart_apply --print layout.yaml
+----
+
+Without installing the package, run from the project root with Python 3.12 or
+newer and PyYAML available in that Python environment:
+
+[source,shell]
+----
+PYTHONPATH=src python -m hs_smart_apply --print examples/05-container.yaml
+PYTHONPATH=src python -m hs_smart_apply --dry-run layout.yaml
+PYTHONPATH=src python -m hs_smart_apply layout.yaml
+----
+
+These commands run the code from the checkout, so they let you preview or
+apply changes that are not yet in an installed release. When invoking outside
+the project directory, set `PYTHONPATH` to the checkout's `src/` directory and
+pass the module name (not the directory) to `-m`:
+
+[source,shell]
+----
+PYTHONPATH="$HOME/src/hs-smart-apply/src" \
+  python3 -m hs_smart_apply /path/to/layout.yaml
+----
 
 == Usage and CLI options
 
@@ -120,14 +216,21 @@ hs-smart-apply --workspace-action replace --workspace api --workspace worker lay
   workspace definitions. The default is `add`; YAML can also set a default
   `workspace-action:` at the top level and override it on individual
   workspaces. An explicitly supplied CLI option overrides YAML actions for all
-  selected workspaces. `rerun` is experimental; see Experimental workspace
-  command rerun below. `keep` adds only YAML workspaces whose names do not
-  already exist in the selected session. Duplicate YAML workspace names are
-  rejected by Herdr.
+  selected workspaces. `rerun` is experimental; see
+  <<experimental-workspace-command-rerun,Experimental workspace command rerun>>.
+  `keep` adds only YAML workspaces whose names do not already exist in the
+  selected session. Duplicate YAML workspace names are rejected by Herdr in
+  default mode, by `hs-smart-apply` in `--app` mode, and by `rerun` on both
+  backends.
 * `--workspace NAME`: select a workspace name; repeat the option to select
   several. If omitted, names come from the YAML. `delete` removes matching
-  existing workspace names; `replace` closes those workspaces before applying
-  their YAML definitions. `add` applies the selected YAML definitions.
+  existing workspace names (and can target names not present in the YAML when
+  all selected actions are `delete`); `replace` closes those workspaces before
+  applying their YAML definitions. `add` applies the selected YAML definitions.
+* `-p`, `--print`: print the expanded YAML and exit. Mutually exclusive with
+  `--dry-run`.
+* `-d`, `--dry-run`: print the expanded YAML without invoking `herdr-spreader`
+  or the Herdr desktop app. Mutually exclusive with `--print`.
 
 For example, set a top-level action for all workspaces and override it for one:
 
@@ -142,42 +245,8 @@ workspaces:
 
 Here `api` is added only if missing, while `worker` is replaced. The
 `workspace-action:` metadata is removed before the layout is passed to Herdr.
-* `-p`, `--print`: print the expanded YAML and exit.
-* `-d`, `--dry-run`: print the expanded YAML without running
-  `herdr-spreader apply`.
 
-From a project checkout, the CLI can also be launched as a Python module:
-
-[source,shell]
-----
-python -m hs_smart_apply --print layout.yaml
-----
-
-For a direct source checkout without installing the package, run from the
-project root with Python 3.12 or newer and PyYAML available in that Python
-environment:
-
-[source,shell]
-----
-PYTHONPATH=src python -m hs_smart_apply --print examples/05-container.yaml
-PYTHONPATH=src python -m hs_smart_apply --dry-run layout.yaml
-PYTHONPATH=src python -m hs_smart_apply layout.yaml
-----
-
-These commands run the code from the checkout, so they let you preview or
-apply changes that are not yet in an installed release. `--print` and
-`--dry-run` only display the expanded layout; the final command applies it to
-the active Herdr session and also requires `herdr-spreader` on `PATH`.
-When invoking it outside the project directory, set `PYTHONPATH` to the
-checkout's `src/` directory and pass the module name (not the directory) to
-`-m`:
-
-[source,shell]
-----
-PYTHONPATH="$HOME/src/hs-smart-apply/src" \
-  python3 -m hs_smart_apply /path/to/layout.yaml
-----
-
+[#experimental-workspace-command-rerun]
 == Experimental workspace command rerun
 
 Use `workspace-action: rerun` in YAML or `--workspace-action rerun` to run
@@ -189,16 +258,20 @@ YAML. Rerun stops if a pane has a foreground program or its shell state cannot
 be determined. It checks all targets before sending commands, then checks each
 again immediately before sending; another process can still start between a
 check and command delivery. Container panes with a foreground container shell
-are treated as busy. `wait_for:` is not supported by app rerun.
+are treated as busy. Default-mode rerun rejects zoomed tabs, and `--app` rerun
+rejects remote spaces. `wait_for:` is rejected by `--app` in general (not only
+during rerun).
 
 == Herdr desktop app backend
 
 Use `--app` to apply a layout to the currently open Herdr desktop app. It
 creates spaces for workspaces, tabs and panes, and sends pane commands using
 `hc`. Workspace actions and `--workspace` selection also apply to app spaces.
-In `--app` mode, workspace `root:`, tab and pane `cwd:`, and container
-declarations expand process environment variables and YAML `env:` and `locals:`
-values on the host. Container `workdir:` therefore uses host-side expansion;
+In both modes, workspace `root:` and tab/pane `cwd:` expand process
+environment variables, YAML `env:`, `locals:`, and `~`. In `--app` mode,
+`container:` declarations and `locals:` values referenced from `root:` or
+`cwd:` also expand host process environment variables and YAML `env:`.
+Container `workdir:` therefore uses host-side expansion;
 use pane commands for paths that depend on the container shell environment.
 Pane commands and environment exports still expand shell variables at runtime.
 The desktop app does not use Herdr CLI sessions, so `--app` and `--session`
@@ -215,11 +288,20 @@ The tables list the fields understood by hs-smart-apply and the common
 Herdr layout structure. Fields marked *inherited* use the nearest declaration
 at this level or an ancestor. Unless a field is marked required, it may be
 omitted. hs-smart-apply removes its preprocessing fields (`env:`, `locals:`,
-`commands:`, `commands_after_clear:`, `clear:`, and `container:`) from the
-expanded YAML and converts them into pane commands or container execution.
-`workspace-action:` controls how each workspace is applied and is also removed
-before Herdr receives the layout.
-Other fields pass through to Herdr-spreader for validation and application.
+`commands:`, `commands_after_clear:`, `clear:`, `container:`, and `layout:`)
+from the expanded YAML and converts them into pane commands, layout split
+fields, or container execution. `workspace-action:` controls how each
+workspace is applied and is also removed before Herdr receives the layout.
+Other fields pass through to `herdr-spreader` for validation and application.
+
+The preprocessor fields accept these types: `env:` (string values with
+`[A-Za-z_][A-Za-z0-9_]*` keys) and `locals:` are mappings; `commands:` and
+`commands_after_clear:` are lists; `clear:` is a boolean; and `container:` is
+one of the forms in <<experimental-container-fields,Experimental container fields>>.
+Environment values are exported in each pane shell (including inside
+containers), while locals are used only while preprocessing. Setup runs in
+this order: `env:` exports, `commands:`, optional `clear`, then
+`commands_after_clear:`. The latter commands run even when `clear: false`.
 
 === Top level
 
@@ -228,12 +310,12 @@ Other fields pass through to Herdr-spreader for validation and application.
 | Element | Type | Default | Purpose
 
 | `workspaces:` | list of mappings | required by the standard Herdr layout | Workspace definitions.
-| `env:` | mapping of shell variable names to values | `{}` | Shared runtime exports inherited by workspaces, tabs, and panes.
+| `env:` | mapping of shell variable names to strings | `{}` | Shared runtime exports inherited by workspaces, tabs, and panes. Keys must match `[A-Za-z_][A-Za-z0-9_]*`; non-string values are rejected.
 | `locals:` | mapping of names to values | `{}` | Preprocessing values inherited by descendants; recursively expanded from other locals.
 | `commands:` | list of strings or `{commands: string}` mappings | `[]` | Setup commands run in every descendant pane before `clear`.
 | `clear:` | boolean | `false` | Clear each descendant pane after setup; inherited and overridable below.
 | `commands_after_clear:` | list of strings | `[]` | Commands run after the optional clear; inherited and accumulated below, and still run when `clear: false`.
-| `container:` | string, mapping, or `null` | unset | Experimental container execution inherited by descendants. Set to `null` to run descendants on the host. See Container fields below.
+| `container:` | string, mapping, or `null` | unset | Experimental container execution inherited by descendants. Set to `null` to run descendants on the host. See <<experimental-container-fields,Experimental container fields>>.
 | `workspace-action:` | `add`, `keep`, `delete`, `replace`, or `rerun` | `add` | Default operation for every workspace; a workspace-level value overrides it. An explicit CLI `--workspace-action` overrides YAML values.
 |===
 
@@ -243,7 +325,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 |===
 | Element | Type | Default | Purpose
 
-| `name:` | string | required | Workspace name; also used as a fallback container name.
+| `name:` | string | required | Workspace name; also used as a fallback container name. Must not contain `$` variables.
 | `root:` | string/path | current directory | Workspace root directory.
 | `focus:` | boolean | `false` | Focus this workspace when created.
 | `tabs:` | list of mappings | `[]` | Tab definitions.
@@ -260,7 +342,7 @@ Other fields pass through to Herdr-spreader for validation and application.
 | `label:` | string | Herdr default | Tab label; also used as a fallback container name.
 | `cwd:` | string/path | workspace root | Tab working directory, relative to the workspace root unless absolute or starting with `~`.
 | `panes:` | list of mappings | `[]` | Pane definitions.
-| `layout:` | string | unset | Split expression using `1`, `\|`, `-`, and parentheses. See Pane layout expressions below.
+| `layout:` | string | unset | Split expression using `1`, `\|`, `-`, and parentheses. See <<pane-layout-expressions,Pane layout expressions>>.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Override or extend settings for this tab and its panes. Set `container: null` to disable an inherited container. `commands_after_clear:` still runs when clearing is disabled.
 |===
 
@@ -272,15 +354,16 @@ Other fields pass through to Herdr-spreader for validation and application.
 
 | `id:` | string | unset | Non-empty name unique within the tab, used by later `from:` references.
 | `from:` | string | previous pane | Split from an earlier pane with this `id:`; unavailable on the first pane.
-| `cwd:` | string/path | tab working directory | Working directory relative to the tab directory, unless absolute.
+| `cwd:` | string/path | tab working directory | Working directory relative to the tab directory, unless absolute or starting with `~`.
 | `split:` | `right` or `down` | `right` | Split direction; ignored on the first pane.
 | `ratio:` | number | Herdr default | Fraction retained by the source pane on the top or left.
-| `command:` | string | unset | Native pane command. Generated setup, `clear`, or container commands replace this field; use `commands:` to combine them.
+| `command:` | string | unset | Native pane command. Generated `env:` exports, `commands:`, `clear`, `commands_after_clear:`, or container commands replace this field; use `commands:` to combine them.
 | `wait_for:` | mapping | unset | Wait for pane output after its command starts. Contains required `match:` (string) and optional `timeout_ms:` (integer).
 | `focus:` | boolean | `false` | Focus this pane when it is created; the last creation marked for focus determines the final focus.
 | `env:`, `locals:`, `commands:`, `clear:`, `commands_after_clear:`, `container:` | Same types as top level | Inherited/default above | Pane-level values. `container: null` disables an inherited container. `clear: false` disables inherited clearing for this pane, but does not disable `commands_after_clear:`.
 |===
 
+[#pane-layout-expressions]
 === Pane layout expressions
 
 On a tab, `layout:` describes how its panes are arranged. `1` represents one
@@ -311,71 +394,67 @@ for herdr-spreader; it preserves explicit pane IDs. Do not set `from:`,
 `split:`, or `ratio:` on a pane in a tab with `layout:`. Branching layouts
 require herdr-spreader 0.4.0 or a version that supports `id:` and `from:`.
 
+[#experimental-container-fields]
 === Experimental container fields
 
 `container:` accepts a compact string or a mapping; use `null` to disable an
 inherited container. Container settings inherit as a whole; a child declaration
-replaces the parent declaration. Container panes run setup commands using
-`bash` and then start an interactive Bash shell. Bash must be available in the
-container.
+replaces the parent declaration. Container panes source `"$HOME/.bashrc"` (if
+present), optionally `cd` into `workdir:`, run setup commands using `bash`, and
+then start an interactive Bash shell. Bash must be available in the container.
+For `lxc` containers, setting `user:` invokes `sudo --user ... --set-home`, so
+`sudo` must be available in the container.
 
 [cols="1,1,1,3",options="header"]
 |===
 | Element | Type | Default | Purpose
 
-| Compact form | `lxc@name`, `docker@name`, or `podman@name` string | unset | Select container type and name.
+| Compact form | `lxc@name`, `docker@name`, or `podman@name`, or bare `lxc`, `docker`, `podman` | unset | Select container type and optional name (bare type falls back to the nearest `name:` or `label:` ancestor).
 | `type:` | string: `lxc`, `docker`, or `podman` | required in mapping form | Container runtime.
 | `name:` | string | nearest `name:` or `label:` ancestor | Container instance name.
 | `user:` | string | runtime default user | User to run the pane shell as.
 | `workdir:` | string/path | container default directory | Directory entered before pane commands.
 |===
 
-The preprocessor fields accept these types: `env:` and `locals:` are mappings;
-`commands:` and `commands_after_clear:` are lists; `clear:` is a boolean; and
-`container:` is one of the forms above. Environment values are exported in
-each pane shell (including inside containers), while locals are used only
-while preprocessing. Setup runs in this order: `commands:`, optional `clear`,
-then `commands_after_clear:`. The latter commands run even when `clear: false`.
-
 == Example layout
 
 `locals:` values are recursively expanded against other `locals:` in the same
-or parent nodes. A local may refer to a later local; cyclic references produce
-an error that shows the cycle. `env:` values become `export` commands on every
-pane. References to other env values resolve recursively; shell references
-such as `$HOME` expand when those commands run. Cyclic env references report
-an error. Container panes run the exports inside the container shell, where
-`$HOME` is the container user's home. `locals:` values are used only for
-preprocessing and resolve against other locals, not env. Generated YAML has no
-`env:` fields.
+or parent nodes, including later locals in the same mapping; cycles report an
+error showing the chain. `locals:` are used only during preprocessing and do
+not resolve against `env:`.
 
-Exports are placed in every pane command because Herdr does not reliably
-inherit workspace env into split panes. This also runs the exports in the
-right shell context for container panes.
+`env:` values become `export` commands on every pane because Herdr does not
+reliably inherit workspace env into split panes, and this also ensures exports
+run inside container shells (where `$HOME` is the container user's home).
+References to other declared `env:` values resolve recursively (with cycle
+detection), while unknown shell references such as `$HOME` expand at runtime.
+Because each node emits exports only for keys it declares, overriding `A` in a
+child does not re-evaluate a parent's `B: "$A-2"` unless the child also
+redeclares `B`. Generated YAML has no `env:` fields.
 
-This example uses global scope, workspace locals, command bubbling, and a
-`container:` declaration that sends the pane's commands into a docker
-container and leaves an interactive shell running there. Complete examples are
-also in the link:examples/[`examples/` directory].
+This example uses global `env:`, workspace `locals:`, command bubbling from the
+workspace level, and a `container:` declaration that runs the pane's commands
+inside a Docker container and ends in an interactive shell there. Complete
+examples are also in the link:examples/[`examples/` directory].
 
 [source,yaml]
 ----
 env:
-  PROJECT_TAG: "v2.4"
   APP_ROOT: "${HOME}/projects/my-company"
-
-locals:
-  project_tag: "v2.4"
-  primary_container: "app-core-${project_tag}"
+  SERVICE_ENV: "development"
 
 workspaces:
   - name: Backend-Service
     root: "$APP_ROOT/backend"
+    locals:
+      project_tag: "v2.4"
+      primary_container: "app-core-${project_tag}"
+    commands:
+      - "echo \"Starting ($SERVICE_ENV)...\""
     tabs:
       - label: Terminal & Container
         panes:
           - commands:
-              - "echo 'Starting service...'"
               - "cargo watch -x run"
             focus: true
           - split: right
@@ -389,7 +468,9 @@ workspaces:
 == Managing different herdr sessions
 
 `--session` selects the target session for one invocation by setting
-`HERDR_SOCKET_PATH` for the `herdr-spreader apply` subprocess.
+`HERDR_SOCKET_PATH` for the `herdr-spreader apply` subprocess. Under
+`${XDG_CONFIG_HOME:-~/.config}/herdr`, `--session default` maps to
+`herdr.sock` and any other name maps to `sessions/<name>/herdr.sock`.
 If you prefer a shell helper, you can add this function to your profile
 (`~/.bashrc` or `~/.zshrc`):
 
@@ -430,6 +511,10 @@ and run `just release` from a clean `main` branch matching `origin/main`. The
 release command uses that section for the GitHub Release and pushes the tag.
 
 For vulnerability reports, see link:SECURITY.md[SECURITY.md].
+
+== License
+
+MIT License.
 
 == Author
 

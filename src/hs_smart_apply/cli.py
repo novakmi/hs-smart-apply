@@ -53,16 +53,23 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError(f"workspace name {ws['name']!r} contains variables; use literal names")
         expanded = process_node(data, dict(os.environ), {}, app_mode=args.app)
         actions = _workspace_actions(data, args.workspace_action)
-        names = _selected_workspace_names(
-            data,
-            args.workspace_names,
-            require_yaml_names=not all(action == "delete" for action in actions.values()),
-        )
         # Compute the top-level default action as a fallback for names selected
         # via --workspace that are not in the YAML (and thus have no entry in
         # the actions dict from _workspace_actions).
         default_action = data.get("workspace-action", "add") if isinstance(data, dict) else "add"
+        # Determine missing selected names per workspace: a name absent from
+        # the YAML is allowed only when its effective action is "delete".
+        names = _selected_workspace_names(data, args.workspace_names, require_yaml_names=False)
         actions = {name: actions.get(name, args.workspace_action or default_action) for name in names}
+        if args.workspace_names:
+            yaml_names = {
+                w["name"]
+                for w in (data.get("workspaces", []) if isinstance(data, dict) else [])
+                if isinstance(w, dict) and isinstance(w.get("name"), str)
+            }
+            missing = sorted(name for name in names if name not in yaml_names and actions[name] != "delete")
+            if missing:
+                raise ValueError(f"selected workspace(s) missing from YAML: {', '.join(missing)}")
         if isinstance(expanded, dict) and "workspaces" in expanded:
             selected = set(args.workspace_names) if args.workspace_names else None
             expanded["workspaces"] = [
@@ -85,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             return app_backend.apply(expanded, actions)
-        except (OSError, RuntimeError, ValueError, KeyError, StopIteration) as exc:
+        except (OSError, RuntimeError, ValueError, KeyError) as exc:
             print(f"hs-smart-apply: app backend: {exc}", file=sys.stderr)
             return 1
 

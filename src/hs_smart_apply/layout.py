@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-_VARIABLE = re.compile(r"\$([a-zA-Z_]\w*)|\$\{\s*([a-zA-Z_]\w*)(?::?-([^}]*))?\s*\}")
+_VARIABLE = re.compile(r"\$\$|\$([a-zA-Z_]\w*)|\$\{([a-zA-Z_]\w*)(?::?-([^}]*))?\}")
 
 _CONTAINER_TYPES = ("lxc", "docker", "podman")
 _CONTAINER_SPEC_KEYS = {"type", "name", "user", "workdir"}
@@ -26,6 +26,8 @@ def expand_str(value: Any, scope: dict[str, Any], *, expand_tilde: bool = True) 
         return value
 
     def replace(match: re.Match[str]) -> str:
+        if match.group(0) == "$$":
+            return "$$"
         name = match.group(1) or match.group(2)
         default = match.group(3)
         current = scope.get(name)
@@ -48,7 +50,7 @@ def expand_str(value: Any, scope: dict[str, Any], *, expand_tilde: bool = True) 
     return result
 
 
-def _node_commands(node: dict[str, Any], scope: dict[str, Any]) -> list[str]:
+def _node_commands(node: dict[str, Any], scope: dict[str, Any], where: str) -> list[str]:
     value = node.get("commands", [])
     if not isinstance(value, list):
         return []
@@ -56,17 +58,28 @@ def _node_commands(node: dict[str, Any], scope: dict[str, Any]) -> list[str]:
     for item in value:
         if isinstance(item, str):
             commands.append(expand_str(item, scope, expand_tilde=False))
-        elif isinstance(item, dict) and isinstance(item.get("commands"), str):
-            commands.append(expand_str(item["commands"], scope, expand_tilde=False))
+        elif isinstance(item, dict):
+            if isinstance(item.get("commands"), str):
+                commands.append(expand_str(item["commands"], scope, expand_tilde=False))
+            else:
+                raise ValueError(f"command mapping must have a 'commands' string key at {where}; got {item!r}")
+        else:
+            raise ValueError(f"command entry must be a string or mapping at {where}; got {type(item).__name__}: {item!r}")
     return commands
 
 
-def _node_after_clear_commands(node: dict[str, Any], scope: dict[str, Any]) -> list[str]:
+def _node_after_clear_commands(node: dict[str, Any], scope: dict[str, Any], where: str) -> list[str]:
     """Expand commands intended to run after the optional clear command."""
     value = node.get("commands_after_clear", [])
     if not isinstance(value, list):
         return []
-    return [expand_str(item, scope, expand_tilde=False) for item in value if isinstance(item, str)]
+    commands = []
+    for item in value:
+        if isinstance(item, str):
+            commands.append(expand_str(item, scope, expand_tilde=False))
+        else:
+            raise ValueError(f"commands_after_clear entry must be a string at {where}; got {type(item).__name__}: {item!r}")
+    return commands
 
 
 def _resolve_locals(raw_locals: Any, parent_locals: dict[str, Any], where: str) -> dict[str, Any]:
@@ -95,6 +108,8 @@ def _resolve_locals(raw_locals: Any, parent_locals: dict[str, Any], where: str) 
         if isinstance(value, str):
 
             def replace(match: re.Match[str]) -> str:
+                if match.group(0) == "$$":
+                    return "$$"
                 ref = match.group(1) or match.group(2)
                 default = match.group(3)
                 if ref not in raw_locals and ref not in parent_locals:
@@ -157,6 +172,8 @@ def _resolve_environment(
         resolving.append(name)
 
         def replace(match: re.Match[str]) -> str:
+            if match.group(0) == "$$":
+                return "$$"
             ref = match.group(1) or match.group(2)
             default = match.group(3)
             if ref in raw_env and ref != name:
@@ -203,7 +220,9 @@ def _parse_container(raw: Any, scope: dict[str, Any], where: str) -> dict[str, s
         expanded = expand_str(raw, scope)
         ctype, separator, name = expanded.partition("@")
         spec["type"] = ctype.strip()
-        spec["name"] = name.strip() if separator and name.strip() else None
+        if separator and not name.strip():
+            raise ValueError(f"container name must not be empty at {where}")
+        spec["name"] = name.strip() if separator else None
     elif isinstance(raw, dict):
         unknown = sorted(set(raw) - _CONTAINER_SPEC_KEYS)
         if unknown:
@@ -214,7 +233,13 @@ def _parse_container(raw: Any, scope: dict[str, Any], where: str) -> dict[str, s
         spec["type"] = ctype.strip()
         for key in _CONTAINER_SPEC_KEYS - {"type"}:
             value = raw.get(key)
-            spec[key] = None if value is None else str(expand_str(value, scope))
+            if value is None:
+                spec[key] = None
+            else:
+                expanded = str(expand_str(value, scope))
+                if key == "name" and not expanded.strip():
+                    raise ValueError(f"container name must not be empty at {where}")
+                spec[key] = expanded
     else:
         raise ValueError(f"container must be '<type>@<name>', a type name, or a mapping at {where}; got {raw!r}")
     if spec["type"] not in _CONTAINER_TYPES:
@@ -366,6 +391,7 @@ def process_node(
     parent_commands: list[str] | None = None,
     *,
     is_root: bool = True,
+    is_pane: bool = False,
     parent_container: dict[str, str | None] | None = None,
     parent_names: list[str] | None = None,
     parent_path: str = "",
@@ -376,7 +402,10 @@ def process_node(
     app_mode: bool = False,
     app_path: bool = False,
 ) -> Any:
-    """Expand scopes, wrap container panes, export shared env, and bubble commands to panes."""
+    """Expand scopes, wrap container panes, export shared env, and bubble commands to panes.
+
+    Pass ``is_pane=True`` when invoking directly on a single pane mapping.
+    """
     if process_environment is None:
         process_environment = parent_env if is_root else {}
         if is_root:
@@ -463,8 +492,8 @@ def process_node(
     if isinstance(own_name, str):
         names.append(own_name)
 
-    commands.extend(_node_commands(node, scope))
-    after_clear_commands.extend(_node_after_clear_commands(node, scope))
+    commands.extend(_node_commands(node, scope, where))
+    after_clear_commands.extend(_node_after_clear_commands(node, scope, where))
 
     result: dict[str, Any] = {}
     pane_layout = node.get("layout")
@@ -489,6 +518,28 @@ def process_node(
                 env_scope = _resolve_environment(env, process_environment, where)
             result[key] = {k: expand_str(v, {**env_scope, **locals_}) for k, v in value.items()}
             continue
+        if key == "panes" and isinstance(value, list):
+            result[key] = [
+                process_node(
+                    item,
+                    env,
+                    locals_,
+                    commands,
+                    is_root=False,
+                    is_pane=True,
+                    parent_container=container,
+                    parent_names=names,
+                    parent_path=f"{parent_path}.{key}[{index}]",
+                    process_environment=process_environment,
+                    parent_clear=clear,
+                    parent_after_clear_commands=after_clear_commands,
+                    parent_env_commands=env_commands,
+                    app_mode=app_mode,
+                    app_path=False,
+                )
+                for index, item in enumerate(value)
+            ]
+            continue
         result[key] = process_node(
             value,
             env,
@@ -506,7 +557,7 @@ def process_node(
             app_path=key in ("root", "cwd"),
         )
 
-    if any(key in node for key in ("panes", "tabs", "workspaces")):
+    if not is_pane:
         return result
     commands = [*env_commands, *commands]
     if clear:

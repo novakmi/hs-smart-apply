@@ -13,12 +13,32 @@
   (it now resolves at runtime in the pane shell, including containers), and
   tildes introduced by local/env substitution are expanded correctly.
 - Remove duplicate `hs_smart_apply` executable entry point.
+- Only attach `command:` to actual pane entries, not to workspaces or tabs that
+  omit child keys (`panes`/`tabs`).
+- Fix vacuous-truth bypass in missing-workspace validation when `workspaces: []`.
+- Fix split panes in `--app` mode inheriting the source pane's `cwd:` instead of
+  the tab's `cwd:`; `cd` is now only prepended when the resolved path differs
+  from the source pane's path.
+- Replace silent `StopIteration` with descriptive `RuntimeError` in `--app`
+  backend tab/terminal lookups.
+- Fix `_VARIABLE` regex to not match whitespace inside `${ ... }` and to
+  preserve `$$` (shell PID) correctly across `expand_str`, `_resolve_locals`,
+  and `_resolve_environment`.
+- Raise `AttributeError`-safe checks in `_check_pane` for non-dict process
+  entries.
+- Reject empty `container.name` in both compact (`docker@`) and mapping forms.
+- Raise errors for malformed command entries (non-string items, dicts without
+  `commands` key) instead of silently dropping them.
 
 ### Changed
 
 - Simplify workspace filtering in the CLI and avoid input mutation in the
   spreader backend.
 - Add version drift test between `pyproject.toml` and `_version.py`.
+- Add `where` context to command validation error messages.
+- Optimize `_close_named_workspaces` to use `(workspace_id, label)` tuples.
+- Remove unused `name` parameter from `_prepare_release_notes`.
+- Add PlantUML context diagram to README with GitHub fallback message.
 
 ## 0.3.0.dev0
 
