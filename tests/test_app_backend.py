@@ -55,10 +55,7 @@ def test_app_applies_layout_with_branching_and_commands(monkeypatch):
     }
     assert app_backend.apply(layout, {"demo": "add"}) == 0
     assert [c[2] for c in calls if c[:2] == ["herdr-app", "do"]] == ["space.new", "pane.split", "pane.focus"]
-    assert any(
-        c[:3] == ["hc", "send", "--json"] and c[-1] == "echo second"
-        for c in calls
-    )
+    assert any(c[:3] == ["hc", "send", "--json"] and c[-1] == "echo second" for c in calls)
 
 
 def test_app_split_pane_cds_only_when_path_differs_from_source(monkeypatch):

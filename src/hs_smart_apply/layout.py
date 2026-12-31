@@ -64,7 +64,9 @@ def _node_commands(node: dict[str, Any], scope: dict[str, Any], where: str) -> l
             else:
                 raise ValueError(f"command mapping must have a 'commands' string key at {where}; got {item!r}")
         else:
-            raise ValueError(f"command entry must be a string or mapping at {where}; got {type(item).__name__}: {item!r}")
+            raise ValueError(
+                f"command entry must be a string or mapping at {where}; got {type(item).__name__}: {item!r}"
+            )
     return commands
 
 
@@ -78,7 +80,9 @@ def _node_after_clear_commands(node: dict[str, Any], scope: dict[str, Any], wher
         if isinstance(item, str):
             commands.append(expand_str(item, scope, expand_tilde=False))
         else:
-            raise ValueError(f"commands_after_clear entry must be a string at {where}; got {type(item).__name__}: {item!r}")
+            raise ValueError(
+                f"commands_after_clear entry must be a string at {where}; got {type(item).__name__}: {item!r}"
+            )
     return commands
 
 
@@ -454,9 +458,7 @@ def process_node(
     if isinstance(raw_env, dict):
         for key, value in raw_env.items():
             if not isinstance(value, str):
-                raise ValueError(
-                    f"env value for {key!r} must be a string at {where}; got {type(value).__name__}"
-                )
+                raise ValueError(f"env value for {key!r} must be a string at {where}; got {type(value).__name__}")
         env.update(raw_env)
     raw_locals = node.get("locals")
     if raw_locals is not None and not isinstance(raw_locals, dict):
