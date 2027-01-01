@@ -32,11 +32,27 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME",
         help="Workspace name to target; repeat to select multiple. Defaults to names in the YAML.",
     )
-    parser.add_argument("layout", type=Path, help="Path to the layout YAML file.")
+    parser.add_argument(
+        "layout",
+        help="Path to the layout YAML file (bare names also check ~/.config/hs-smart-apply/).",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("-p", "--print", action="store_true", help="Print expanded YAML and exit.")
     mode.add_argument("-d", "--dry-run", action="store_true", help="Print expanded YAML without applying it.")
     return parser
+
+
+def _resolve_layout_path(raw: str) -> Path:
+    """Resolve a layout path, falling back to the config dir for bare filenames."""
+    layout = Path(raw)
+    has_separator = os.sep in raw or (os.altsep is not None and os.altsep in raw)
+    if layout.is_absolute() or has_separator or layout.exists():
+        return layout
+    config_root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    candidate = config_root / "hs-smart-apply" / layout
+    if candidate.exists():
+        return candidate
+    raise FileNotFoundError(f"layout {raw!r} not found (checked {raw!r} and {str(candidate)!r})")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.app and args.session is not None:
         parser.error("--app cannot be combined with --session")
     try:
-        with args.layout.open(encoding="utf-8") as layout_file:
+        layout_path = _resolve_layout_path(args.layout)
+        with layout_path.open(encoding="utf-8") as layout_file:
             data = yaml.safe_load(layout_file)
         if isinstance(data, dict) and isinstance(data.get("workspaces"), list):
             for ws in data["workspaces"]:

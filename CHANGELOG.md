@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0.dev2
+
+### Added
+
+- Support for config directory layout resolution: bare filenames now fall
+  back to `~/.config/hs-smart-apply/` (or `$XDG_CONFIG_HOME/hs-smart-apply/`)
+  when not found in the current directory. Explicit paths with separators
+  or absolute paths are used directly.
+
 ## 0.3.0.dev1
 
 ### Fixed

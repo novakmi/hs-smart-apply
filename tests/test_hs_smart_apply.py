@@ -847,6 +847,62 @@ def test_missing_layout_reports_error(tmp_path, capsys) -> None:
     assert "hs-smart-apply:" in capsys.readouterr().err
 
 
+def test_bare_layout_name_falls_back_to_config_dir(tmp_path, monkeypatch, capsys) -> None:
+    config_home = tmp_path / "xdg"
+    layout_dir = config_home / "hs-smart-apply"
+    layout_dir.mkdir(parents=True)
+    write_layout(layout_dir, "panes:\n  - commands:\n      - echo from-config\n")
+    empty_cwd = tmp_path / "cwd"
+    empty_cwd.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    monkeypatch.chdir(empty_cwd)
+
+    assert main(["--print", "layout.yaml"]) == 0
+    assert "echo from-config" in capsys.readouterr().out
+
+
+def test_bare_layout_name_prefers_cwd_over_config_dir(tmp_path, monkeypatch, capsys) -> None:
+    config_home = tmp_path / "xdg"
+    layout_dir = config_home / "hs-smart-apply"
+    layout_dir.mkdir(parents=True)
+    write_layout(layout_dir, "panes:\n  - commands:\n      - echo from-config\n")
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    write_layout(cwd, "panes:\n  - commands:\n      - echo from-cwd\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    monkeypatch.chdir(cwd)
+
+    assert main(["--print", "layout.yaml"]) == 0
+    assert "echo from-cwd" in capsys.readouterr().out
+
+
+def test_explicit_relative_path_does_not_fall_back_to_config_dir(tmp_path, monkeypatch, capsys) -> None:
+    config_home = tmp_path / "xdg"
+    layout_dir = config_home / "hs-smart-apply"
+    layout_dir.mkdir(parents=True)
+    write_layout(layout_dir, "panes:\n  - commands:\n      - echo from-config\n")
+    empty_cwd = tmp_path / "cwd"
+    empty_cwd.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    monkeypatch.chdir(empty_cwd)
+
+    assert main(["--print", "./layout.yaml"]) == 1
+    assert "hs-smart-apply:" in capsys.readouterr().err
+
+
+def test_missing_bare_layout_reports_both_checked_paths(tmp_path, monkeypatch, capsys) -> None:
+    config_home = tmp_path / "xdg"
+    empty_cwd = tmp_path / "cwd"
+    empty_cwd.mkdir()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    monkeypatch.chdir(empty_cwd)
+
+    assert main(["--print", "missing.yaml"]) == 1
+    err = capsys.readouterr().err
+    assert "missing.yaml" in err
+    assert str(config_home / "hs-smart-apply" / "missing.yaml") in err
+
+
 def test_invalid_yaml_reports_error(tmp_path, capsys) -> None:
     layout = write_layout(tmp_path, "panes: [\n")
 

@@ -196,6 +196,26 @@ PYTHONPATH="$HOME/src/hs-smart-apply/src" \
   python3 -m hs_smart_apply /path/to/layout.yaml
 ----
 
+== Config
+
+Store your layout files in `~/.config/hs-smart-apply/`.
+
+`hs-smart-apply` does not create this folder for you and does not read a
+config file yet. Create it yourself if you want to use it:
+
+[source,shell]
+----
+mkdir -p ~/.config/hs-smart-apply
+----
+
+When you run `hs-smart-apply` with a file name instead of a full path (for
+example, `hs-smart-apply projects.yaml`), it checks the current folder first
+and then looks in `~/.config/hs-smart-apply/` (or
+`$XDG_CONFIG_HOME/hs-smart-apply/` if `XDG_CONFIG_HOME` is set).
+If you pass a full path or a relative path (like `./projects.yaml` or
+`/tmp/projects.yaml`), it uses that path directly.
+
+[#usage]
 == Usage
 
 === CLI
