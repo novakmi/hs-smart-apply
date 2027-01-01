@@ -196,7 +196,9 @@ PYTHONPATH="$HOME/src/hs-smart-apply/src" \
   python3 -m hs_smart_apply /path/to/layout.yaml
 ----
 
-== Usage and CLI options
+== Usage
+
+=== CLI
 
 [source,shell]
 ----
@@ -224,8 +226,9 @@ hs-smart-apply --workspace-action replace --workspace api --workspace worker lay
   backends.
 * `--workspace NAME`: select a workspace name; repeat the option to select
   several. If omitted, names come from the YAML. `delete` removes matching
-  existing workspace names (and can target names not present in the YAML when
-  all selected actions are `delete`); `replace` closes those workspaces before
+  existing workspace names (and can target names not present in the YAML
+  whenever a workspace's effective action is `delete`, even when mixed with
+  other actions); `replace` closes those workspaces before
   applying their YAML definitions. `add` applies the selected YAML definitions.
 * `-p`, `--print`: print the expanded YAML and exit. Mutually exclusive with
   `--dry-run`.
@@ -245,6 +248,88 @@ workspaces:
 
 Here `api` is added only if missing, while `worker` is replaced. The
 `workspace-action:` metadata is removed before the layout is passed to Herdr.
+
+=== Rofi
+
+You can launch `hs-smart-apply` layouts from
+https://github.com/davatorium/rofi[Rofi] using either `run` mode or `script`
+mode.
+
+==== `run` mode
+
+Use `run` mode with a small executable wrapper script on `PATH` when you want
+to run a layout directly without passing extra parameters. For example, create
+`~/.local/bin/hs-projects`:
+
+[source,shell]
+----
+#!/usr/bin/env bash
+exec hs-smart-apply --app ~/.config/hs-smart-apply/projects.yaml
+----
+
+Make it executable (`chmod +x ~/.local/bin/hs-projects`) and launch it from:
+
+[source,shell]
+----
+rofi -show run
+----
+
+==== `script` mode
+
+Use `script` mode when you want to select a layout and pass parameters such as
+`--workspace-action`. Create an executable script (for example,
+`~/.local/bin/rofi-hs-smart-apply.sh`):
+
+[source,shell]
+----
+#!/usr/bin/env bash
+LAYOUT_DIR="$HOME/.config/hs-smart-apply"
+
+if [ -z "${1:-}" ]; then
+    for f in "$LAYOUT_DIR"/*.yaml; do
+        [ -e "$f" ] || continue
+        name="$(basename "$f")"
+        for action in add keep replace rerun delete; do
+            echo "$name --workspace-action $action"
+        done
+    done
+    exit 0
+fi
+
+read -r layout action_flag action <<< "$1"
+nohup hs-smart-apply --app "$LAYOUT_DIR/$layout" "$action_flag" "$action" \
+    >/dev/null 2>&1 &
+----
+
+Make it executable (`chmod +x ~/.local/bin/rofi-hs-smart-apply.sh`) and launch
+it with:
+
+[source,shell]
+----
+rofi -modes "hs:$HOME/.local/bin/rofi-hs-smart-apply.sh" -show hs
+----
+
+Remove `--app` to target the default `herdr-spreader` backend instead, or add
+`--session NAME` to select a specific Herdr session. Redirect output and
+background the command as shown so Rofi does not wait on it or treat stdout as
+a follow-up menu. (This simple example assumes layout filenames do not contain
+spaces.)
+
+=== Herdr Quick Actions Extension
+
+Register a quick action in the Herdr Quick Actions Extension to run a layout
+directly from Herdr, including prompting for parameters such as
+`--workspace-action`:
+
+[source,shell]
+----
+hs-smart-apply --app ~/.config/hs-smart-apply/projects.yaml --workspace-action {ask:action=rerun}
+----
+
+Here `{ask:action=rerun}` prompts for the `action` value (defaulting to
+`rerun`) before running the command, so you can choose `add`, `keep`, `delete`,
+`replace`, or `rerun` without registering a separate quick action for each
+operation.
 
 [#experimental-workspace-command-rerun]
 == Experimental workspace command rerun
